@@ -1,0 +1,174 @@
+(function(){
+'use strict';
+const S = window.SITE, DP = window.DeckPrice, $ = s => document.querySelector(s);
+
+/* ---------- contact details ---------- */
+const telHref = 'tel:' + S.phone.replace(/[^\d+]/g, '');
+document.querySelectorAll('[data-phone]').forEach(e => { e.textContent = S.phone; });
+['#callTop', '#callSide', '#callDone', '#callFoot'].forEach(id => { $(id).href = telHref; });
+const igUrl = 'https://www.instagram.com/' + S.instagram + '/';
+document.querySelectorAll('[data-ig]').forEach(e => { e.textContent = '@' + S.instagram; });
+$('#igLink').href = igUrl; $('#igFoot').href = igUrl;
+if (S.instagramPosts && S.instagramPosts.length) {
+  $('#igPosts').innerHTML = S.instagramPosts.map(u => '<blockquote class="instagram-media" data-instgrm-permalink="' + encodeURI(u) + '" data-instgrm-version="14"><a href="' + encodeURI(u) + '">View this post on Instagram</a></blockquote>').join('');
+  const sc = document.createElement('script'); sc.async = true; sc.src = 'https://www.instagram.com/embed.js'; document.body.appendChild(sc);
+}
+
+/* ---------- calculator choices ---------- */
+const BOARDS = [
+  ['merbau140rl', 'Merbau', 'Rich red-brown hardwood'],
+  ['jarrah135rl', 'Jarrah', 'Deep red WA hardwood'],
+  ['spotgum135rl', 'Spotted Gum', 'Light to mid brown hardwood'],
+  ['blackbutt136rl', 'Blackbutt', 'Pale golden hardwood'],
+  ['evaInfinity', 'Eva-Last Infinity', 'Composite, no oiling needed'],
+  ['modwoodNG', 'ModWood', 'Composite, natural grain look'],
+  ['trexTranscend', 'Trex Transcend', 'Premium composite, no oiling']
+];
+const HEIGHTS = [
+  [250, 'Ground level', 'Under 300 mm'],
+  [450, 'Low', '300 to 600 mm'],
+  [800, 'Raised', '600 mm to 1 m'],
+  [1400, 'High', 'Over 1 m, includes a balustrade']
+];
+const FASCIAS = [
+  ['boards', 'Matching boards', 'Same boards as the deck'],
+  ['fasciaPine188', 'Painted pine', 'Primed pine fascia board'],
+  ['none', 'None', 'No fascia']
+];
+const opt = (name, v, t, s, checked, extra) => '<label class="opt"><input type="radio" name="' + name + '" value="' + v + '"' + (checked ? ' checked' : '') + '><b>' + (extra || '') + t + '</b><span>' + s + '</span></label>';
+
+// price level of each board, worked out from the same engine on a 6 x 4 m deck
+function deck(o){
+  const L = o.L * 1000, W = o.W * 1000, p = DP.PRODUCTS[o.board];
+  const sw = o.stepW === 'full' ? L : Math.min(+o.stepW, L);
+  return {pts: [[0, 0], [L, 0], [L, W], [0, W]], house: o.attached ? [0] : [], board: o.board, dir: 'h', frame: true, fascia: o.fascia,
+    height: o.height, joist: '', bearer: '', steps: o.stepN ? [{w: sw, n: o.stepN}] : [],
+    balustrade: 0, demo: o.demo ? o.L * o.W : 0, skips: o.demo ? (o.L * o.W > 30 ? 2 : 1) : 0, oil: !!p.timber, extras: []};
+}
+const ref = BOARDS.map(b => DP.calc(deck({L: 6, W: 4, board: b[0], fascia: 'none', height: 450, stepN: 0, stepW: 1800, attached: true})).total);
+const lo = Math.min.apply(null, ref), hi = Math.max.apply(null, ref);
+$('#boards').innerHTML = BOARDS.map((b, i) => {
+  const lvl = 1 + Math.round((ref[i] - lo) / (hi - lo) * 2);
+  return opt('board', b[0], b[1], b[2] + '<br><b style="display:inline;color:#1e6b47">' + '$$$'.slice(0, lvl) + '</b><span style="display:inline;color:#c3ccc6">' + '$$$'.slice(lvl) + '</span>', i === 0, '<i class="sw" style="background:' + DP.PRODUCTS[b[0]].col + '"></i>');
+}).join('');
+$('#heights').innerHTML = HEIGHTS.map((h, i) => opt('height', h[0], h[1], h[2], i === 1)).join('');
+$('#fascias').innerHTML = FASCIAS.map((f, i) => opt('fascia', f[0], f[1], f[2], i === 0)).join('');
+
+/* ---------- live price ---------- */
+const money = n => '$' + Math.round(n).toLocaleString('en-AU');
+const num = (id, min, max, def) => { const v = parseFloat($(id).value); return isFinite(v) ? Math.min(max, Math.max(min, v)) : def; };
+const radio = n => (document.querySelector('input[name="' + n + '"]:checked') || {}).value;
+let est = null;
+
+function inputs(){
+  return {L: num('#L', 1, 30, 6), W: num('#W', 1, 20, 4), attached: radio('attached') === '1', board: radio('board'), height: +radio('height'),
+    stepN: +$('#stepN').value, stepW: $('#stepW').value, fascia: radio('fascia'), demo: $('#demo').checked};
+}
+function update(){
+  const o = inputs(), d = deck(o);
+  const g0 = DP.calc(d);
+  if (o.height > 1000) { d.balustrade = Math.round(g0.exposedLen / 100) / 10; }
+  const g = o.height > 1000 ? DP.calc(d) : g0;
+  const low = Math.floor(g.total * (1 - S.rangeLow) / 100) * 100, high = Math.ceil(g.total * (1 + S.rangeHigh) / 100) * 100;
+  const b = BOARDS.find(x => x[0] === o.board), h = HEIGHTS.find(x => x[0] === o.height), f = FASCIAS.find(x => x[0] === o.fascia);
+  const area = Math.round(o.L * o.W * 10) / 10;
+  const summary = o.L + ' x ' + o.W + ' m ' + b[1] + ' deck (' + area + ' m²), ' + h[1].toLowerCase() + ', ' + (o.stepN ? o.stepN + (o.stepN === 8 ? '+' : '') + ' step' + (o.stepN > 1 ? 's' : '') : 'no steps') + ', ' + (o.fascia === 'none' ? 'no fascia' : f[1].toLowerCase() + ' fascia') + (o.attached ? ', against the house' : ', freestanding') + (o.demo ? ', old deck removed' : '');
+  est = {low: low, high: high, mid: g.total, summary: summary, inputs: o, balustrade: d.balustrade};
+  $('#areaTxt').textContent = 'That\'s ' + area + ' m².';
+  $('#priceTxt').textContent = money(low) + ' to ' + money(high);
+  $('#barPrice').textContent = money(low) + ' – ' + money(high);
+  $('#summaryTxt').textContent = summary;
+  $('#warnTxt').innerHTML = o.stepN === 8 ? '<div class="warn">Priced for 7 steps. We\'ll measure the exact number on site.</div>' : '';
+  const inc = ['Supply and install, including GST', 'Treated pine frame on concrete footings', b[1] + ' boards with a picture frame border'];
+  if (o.stepN) inc.push('Steps in matching boards');
+  if (o.fascia !== 'none') inc.push(f[1] + ' fascia');
+  if (DP.PRODUCTS[o.board].timber) inc.push('Oiled finish, two coats');
+  if (d.balustrade) inc.push('Balustrade on the open sides (' + d.balustrade + ' m)');
+  if (o.demo) inc.push('Removing the old deck, with skip bin');
+  $('#inclTxt').innerHTML = inc.map(t => '<li>' + t + '</li>').join('');
+  $('#estBox').innerHTML = 'Your estimate: ' + money(low) + ' to ' + money(high) + '<small>' + summary + '. This is sent with your request.</small>';
+}
+$('#calcForm').addEventListener('input', update);
+$('#calcForm').addEventListener('change', update);
+document.querySelectorAll('[data-step]').forEach(btn => btn.addEventListener('click', () => {
+  const inp = $('#' + btn.dataset.step), v = (parseFloat(inp.value) || 0) + parseFloat(btn.dataset.d);
+  inp.value = Math.min(+inp.max, Math.max(+inp.min, Math.round(v * 10) / 10)); update();
+}));
+update();
+
+/* ---------- photos ---------- */
+const photoInput = $('#photos');
+photoInput.addEventListener('change', () => {
+  const n = photoInput.files.length;
+  $('#fileTxt').textContent = n ? (n > 6 ? 'Only the first 6 photos will be sent.' : n + ' photo' + (n > 1 ? 's' : '') + ' ready to send.') : 'Photos help us plan the visit, but they\'re not needed.';
+});
+// shrink big phone photos before upload; anything the browser can't read (e.g. HEIC) is sent as it is
+async function shrink(file){
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return {blob: file, type: file.type || 'image/jpeg', ext: (file.name.split('.').pop() || 'jpg').toLowerCase()};
+  try {
+    const bmp = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.82));
+    if (blob) return {blob: blob, type: 'image/jpeg', ext: 'jpg'};
+  } catch (e) { /* fall through */ }
+  return {blob: file, type: file.type, ext: 'jpg'};
+}
+function uuid(){
+  if (crypto.randomUUID) return crypto.randomUUID();
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = crypto.getRandomValues(new Uint8Array(1))[0] % 16; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
+}
+const sbHeaders = extra => Object.assign({apikey: S.supabaseKey, Authorization: 'Bearer ' + S.supabaseKey}, extra || {});
+
+/* ---------- send the lead ---------- */
+const form = $('#leadForm'), err = $('#formErr'), sendBtn = $('#sendBtn');
+function fail(msg){ err.innerHTML = msg; err.hidden = false; }
+form.addEventListener('submit', async e => {
+  e.preventDefault(); err.hidden = true;
+  const F = form.elements, v = n => (F[n].value || '').trim(), all = n => Array.from(form.querySelectorAll('input[name="' + n + '"]:checked')).map(x => x.value);
+  if (!v('name') || !v('phone') || !v('email') || !v('suburb')) { fail('Please fill in your name, mobile, email and suburb.'); return; }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('email'))) { fail('Please check your email address.'); return; }
+  if (v('phone').replace(/\D/g, '').length < 8) { fail('Please check your mobile number.'); return; }
+  sendBtn.disabled = true; sendBtn.textContent = 'Sending...';
+  if (v('website')) { done(); return; } // spam bot filled the hidden box
+  const id = uuid(), photos = [];
+  const files = Array.from(photoInput.files).slice(0, 6);
+  for (let i = 0; i < files.length; i++) {
+    sendBtn.textContent = 'Sending photo ' + (i + 1) + ' of ' + files.length + '...';
+    try {
+      const p = await shrink(files[i]), path = id + '/' + (i + 1) + '.' + p.ext.replace(/[^a-z0-9]/g, '');
+      const r = await fetch(S.supabaseUrl + '/storage/v1/object/lead-photos/' + path, {method: 'POST', headers: sbHeaders({'Content-Type': p.type}), body: p.blob});
+      if (r.ok) photos.push(path);
+    } catch (ex) { console.warn('photo', ex); }
+  }
+  sendBtn.textContent = 'Sending...';
+  const lead = {name: v('name'), phone: v('phone'), email: v('email'), suburb: v('suburb'), project: radio('project') || '', timing: radio('timing') || '',
+    matters: all('matters'), visit: all('visit'), samples: F.samples.checked, notes: v('notes'), heard: v('heard'),
+    estimate: {low: est.low, high: est.high, mid: est.mid, summary: est.summary, inputs: est.inputs, balustrade: est.balustrade},
+    page: location.href.split('#')[0], sent: new Date().toISOString()};
+  let toBoard = false, toEmail = false;
+  try {
+    const r = await fetch(S.supabaseUrl + '/rest/v1/web_leads', {method: 'POST', headers: sbHeaders({'Content-Type': 'application/json', Prefer: 'return=minimal'}), body: JSON.stringify({id: id, payload: lead, photos: photos})});
+    toBoard = r.ok;
+  } catch (ex) { console.warn('board', ex); }
+  if (S.web3formsKey) {
+    try {
+      const r = await fetch('https://api.web3forms.com/submit', {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+        body: JSON.stringify({access_key: S.web3formsKey, subject: 'New deck consultation request: ' + lead.name + ', ' + lead.suburb, from_name: 'Pronto website', replyto: lead.email, botcheck: '',
+          Name: lead.name, Mobile: lead.phone, Email: lead.email, Suburb: lead.suburb,
+          Estimate: money(est.low) + ' to ' + money(est.high), Deck: est.summary,
+          Project: lead.project, 'When to build': lead.timing, 'What matters most': lead.matters.join(', ') || '-', 'Best time for a visit': lead.visit.join(', ') || '-',
+          'Bring samples': lead.samples ? 'Yes' : 'No', Photos: photos.length ? photos.length + ' photo(s), open the lead in your quote board to see them' : 'None',
+          Notes: lead.notes || '-', 'Heard about us': lead.heard || '-'})});
+      const j = await r.json().catch(() => ({}));
+      toEmail = r.ok && j.success !== false;
+    } catch (ex) { console.warn('email', ex); }
+  }
+  if (toBoard || toEmail) done();
+  else { sendBtn.disabled = false; sendBtn.textContent = 'Book my free consultation'; fail('Sorry, that didn\'t send. Please try again, or call us on <a href="' + telHref + '">' + S.phone + '</a>.'); }
+});
+function done(){
+  $('#formArea').hidden = true; $('#doneArea').hidden = false;
+  $('#book').scrollIntoView({behavior: 'smooth', block: 'start'});
+}
+})();
