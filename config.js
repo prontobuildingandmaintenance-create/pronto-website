@@ -11,7 +11,7 @@ window.SITE = {
 
   // Lead emails go through Web3Forms. The key below is tied to the email address you signed up with,
   // so the address itself never appears in this website. To change the address, change it at web3forms.com.
-  web3formsKey: '',
+  web3formsKey: '1979d050-1d1d-4179-95e8-0e40407d432a',
 
   // Leads also go into the quote board through Supabase. This key can only ADD website leads, not read anything.
   supabaseUrl: 'https://vlymntfkpmbmlkgpcpok.supabase.co',
