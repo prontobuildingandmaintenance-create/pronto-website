@@ -76,16 +76,16 @@ function show(res){
   const box = document.getElementById('acceptBox');
   const ref = 'DECK-' + id.slice(0, 6).toUpperCase();
   const copyBtn = v => '<button type="button" class="btn copy" data-copy="' + esc(v) + '" style="padding:6px 12px;font-size:14px">Copy</button>';
-  const row = (k, v, big) => '<tr><td>' + esc(k) + '<br><b' + (big ? ' style="font-size:20px"' : '') + '>' + esc(v) + '</b></td><td style="vertical-align:middle">' + copyBtn(v) + '</td></tr>';
+  const row = (k, v, big, cv) => '<tr><td>' + esc(k) + '<br><b' + (big ? ' style="font-size:20px"' : '') + '>' + esc(v) + '</b></td><td style="vertical-align:middle">' + copyBtn(cv || v) + '</td></tr>';
   const bankRows = () => String(B.bank || '').split(/\n+/).map(s => s.trim()).filter(Boolean).map(s => { const m = s.match(/^([^:]{1,40}):\s*(.+)$/); return m ? row(m[1], m[2]) : '<tr><td colspan="2">' + esc(s) + '</td></tr>'; }).join('');
   const paidPart = () => {
     if (!B.bank) return '<p class="meta" style="margin-top:12px">We\'ll send you the deposit invoice shortly.</p>';
     const o = cur(), p = priceOf(o);
     if (res.deposit_claimed_at) return '<div class="ok" style="margin-top:12px"><b>Deposit sent on ' + esc(day(res.deposit_claimed_at)) + '.</b><br>Thanks! We\'ll confirm once it lands in our account and lock in your start date.</div>' +
-      '<details><summary class="meta">Payment details</summary><table><tbody>' + row('Amount', cash(p.depInc)) + row('Reference', ref) + bankRows() + '</tbody></table></details>';
+      '<details><summary class="meta">Payment details</summary><table><tbody>' + row('Amount', cash(p.depInc), false, p.depInc.toFixed(2)) + row('Reference', ref) + bankRows() + '</tbody></table></details>';
     return '<button type="button" class="btn primary big" id="payBtn" style="margin-top:12px">Pay deposit: ' + cash(p.depInc) + '</button>' +
       '<div id="payBox" hidden style="margin-top:14px"><h2>Pay by bank transfer</h2><p class="meta" style="margin:0 0 6px">Use your banking app. Please put the reference in so we can match your payment.</p>' +
-      '<table><tbody>' + row('Amount', cash(p.depInc), true) + row('Reference', ref, true) + bankRows() + '</tbody></table>' +
+      '<table><tbody>' + row('Amount', cash(p.depInc), true, p.depInc.toFixed(2)) + row('Reference', ref, true) + bankRows() + '</tbody></table>' +
       '<p class="meta">PayID usually arrives straight away. A normal transfer can take up to a business day.</p>' +
       '<button type="button" class="btn primary big" id="paidBtn">I\'ve sent the deposit</button><p class="err" id="payErr" hidden></p></div>';
   };
