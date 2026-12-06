@@ -1,0 +1,100 @@
+/* The client's online quote: pick the decking boards, see the price, accept.
+   The quote is read with the secret id in the link (?q=...). Nothing else in the database can be read from here. */
+(function(){
+'use strict';
+const S = window.SITE || {}, app = document.getElementById('app');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const cash = n => '$' + Math.round(+n || 0).toLocaleString('en-AU');
+const day = s => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleDateString('en-AU', {day: 'numeric', month: 'long', year: 'numeric'}); };
+const id = new URLSearchParams(location.search).get('q') || '';
+const rpc = (fn, body) => fetch(S.supabaseUrl + '/rest/v1/rpc/' + fn, {method: 'POST', cache: 'no-store',
+  headers: {apikey: S.supabaseKey, Authorization: 'Bearer ' + S.supabaseKey, 'Content-Type': 'application/json'}, body: JSON.stringify(body)})
+  .then(r => r.ok ? r.json() : Promise.reject(new Error('Error ' + r.status)));
+const phone = S.phone || '', tel = 'tel:' + phone.replace(/\s+/g, '');
+if (phone) { const c = document.getElementById('callTop'); c.href = tel; c.textContent = 'Call ' + phone; c.hidden = false; }
+const contact = () => phone ? 'call us on <a href="' + tel + '">' + esc(phone) + '</a>' : 'get in touch with us';
+
+function message(title, body){ app.innerHTML = '<div class="center"><h1>' + esc(title) + '</h1><p class="sub">' + body + '</p></div>'; }
+
+if (!/^[0-9a-f-]{36}$/i.test(id)) message('Quote not found', 'This link looks incomplete. Please check the link you were sent, or ' + contact() + '.');
+else rpc('get_shared_quote', {q: id}).then(res => {
+  if (!res) return message('Quote not found', 'This link looks incomplete or the quote was removed. Please ' + contact() + '.');
+  if (res.expired) return message('This quote has expired', 'Timber prices change, so our online quotes last 30 days. Please ' + contact() + ' and we\'ll send you an updated one.');
+  show(res);
+}).catch(e => { console.warn(e); message('Something went wrong', 'We couldn\'t load your quote just now. Please try again in a minute, or ' + contact() + '.'); });
+
+function show(res){
+  const D = res.data, O = D.options || [], g = +D.gst || 0.1, accepted = res.choice && res.accepted_at;
+  let pick = accepted ? res.choice.option : (O[0] && O[0].id);
+  const priceOf = o => { const ex = o.ex, inc = Math.round(ex * (1 + g)), dep = Math.round(ex * (D.deposit || 0.5)), depInc = Math.round(dep * (1 + g));
+    return {ex: ex, inc: inc, gst: inc - ex, dep: dep, depInc: depInc, bal: ex - dep, balInc: inc - depInc, perM2: o.area > 0 ? Math.round(ex / o.area) : 0}; };
+  const cur = () => O.find(o => o.id === pick) || O[0];
+  const C = D.client, B = D.biz || {};
+  document.title = 'Your deck quote' + (B.name ? ' | ' + B.name : '');
+
+  app.innerHTML =
+    '<h1>Your deck quote' + (C && C.name ? ', ' + esc(C.name.split(/\s+/)[0]) : '') + '</h1>' +
+    '<p class="sub">' + (C && C.suburb ? esc(C.suburb) + ' · ' : '') + 'Prepared ' + esc(day(D.created)) + (accepted ? '' : ' · Valid until ' + esc(day(res.expires_at))) + '</p>' +
+    '<div class="grid"><div>' +
+      '<div class="card"><img class="pic" id="pic" alt="3D view of your deck"><p class="meta" style="margin:8px 0 0">Artist\'s impression. Colours and finishes are a guide only.</p></div>' +
+      '<div class="card"><h2>Project overview</h2><p class="pre" id="text"></p></div>' +
+      (D.plan ? '<div class="card plan"><h2>Deck plan</h2>' + D.plan + '</div>' : '') +
+      (B.terms ? '<div class="card"><h2>Terms</h2><div class="pre meta">' + esc(B.terms) + '</div></div>' : '') +
+    '</div><div class="side">' +
+      '<div class="card"><h2>' + (accepted ? 'Your decking' : (O.length > 1 ? 'Choose your decking' : 'Your decking')) + '</h2><div class="opts" id="opts">' +
+        O.map(o => { const p = priceOf(o); return '<label class="opt' + (accepted ? ' locked' : '') + '"><input type="radio" name="board" value="' + esc(o.id) + '"' + (o.id === pick ? ' checked' : '') + (accepted && o.id !== pick ? ' disabled' : '') + '>' +
+          '<span class="nm">' + esc(o.name) + '<small>' + cash(p.perM2) + ' per m² ex GST</small></span><span class="pr">' + cash(p.inc) + '<small>inc GST</small></span></label>'; }).join('') +
+      '</div></div>' +
+      '<div class="card"><h2>Price</h2><table><tbody id="price"></tbody></table></div>' +
+      '<div class="card noprint" id="acceptBox"></div>' +
+    '</div></div>' +
+    '<footer>' + esc(B.name || '') + (B.abn ? ' · ABN ' + esc(B.abn) : '') + (B.phone ? ' · ' + esc(B.phone) : '') + (B.email ? ' · <a href="mailto:' + esc(B.email) + '">' + esc(B.email) + '</a>' : '') + '</footer>';
+
+  const paint = () => {
+    const o = cur(), p = priceOf(o);
+    document.getElementById('pic').src = o.img || '';
+    document.getElementById('text').textContent = o.text || '';
+    document.getElementById('price').innerHTML =
+      '<tr><td>Price ex GST</td><td>' + cash(p.ex) + '</td></tr>' +
+      (p.perM2 ? '<tr><td>Price per m² ex GST <span class="meta">(' + o.area + ' m²)</span></td><td>' + cash(p.perM2) + '</td></tr>' : '') +
+      '<tr><td>GST</td><td>' + cash(p.gst) + '</td></tr>' +
+      '<tr class="total"><td>Total inc GST</td><td>' + cash(p.inc) + '</td></tr>' +
+      '<tr><td>Deposit to secure your start date (' + Math.round((D.deposit || 0.5) * 100) + '%)</td><td>' + cash(p.depInc) + '<br><span class="meta">inc GST</span></td></tr>' +
+      '<tr><td>Balance on completion</td><td>' + cash(p.balInc) + '<br><span class="meta">inc GST</span></td></tr>';
+    if (!accepted) { const b = document.getElementById('acceptBtn'); if (b) b.textContent = 'Accept: ' + o.name + ', ' + cash(p.inc); }
+  };
+
+  const box = document.getElementById('acceptBox');
+  const paidPart = () => (B.bank ? '<h2 style="margin-top:14px">Paying the deposit</h2><div class="pre">' + esc(B.bank) + '</div>' : '') ;
+  if (accepted) {
+    const o = cur(), p = priceOf(o);
+    box.innerHTML = '<div class="ok"><b>Quote accepted on ' + esc(day(res.accepted_at)) + '.</b><br>' + esc(o.name) + ', ' + cash(p.inc) + ' inc GST. Thank you! We\'ll be in touch to lock in your start date.</div>' + paidPart();
+  } else {
+    box.innerHTML = '<h2>Happy with it?</h2><p class="meta" style="margin:0">Pick your boards above, then accept below. We\'ll be in touch to confirm your start date and send the deposit invoice.</p>' +
+      '<label class="f">Your full name<input type="text" id="who" autocomplete="name" maxlength="120"></label>' +
+      '<label class="chk"><input type="checkbox" id="agree"><span>I accept this quote' + (B.terms ? ' and the terms' : '') + '.</span></label>' +
+      '<button type="button" class="btn primary big" id="acceptBtn" disabled>Accept</button><p class="err" id="err" hidden></p>' +
+      '<p class="meta" style="margin-top:12px">Questions first? ' + contact() + '.</p>';
+    const who = document.getElementById('who'), agree = document.getElementById('agree'), btn = document.getElementById('acceptBtn'), err = document.getElementById('err');
+    const ready = () => { btn.disabled = !(who.value.trim().length > 1 && agree.checked); };
+    who.addEventListener('input', ready); agree.addEventListener('change', ready);
+    btn.addEventListener('click', async () => {
+      const o = cur(), p = priceOf(o), name = who.value.trim();
+      btn.disabled = true; btn.textContent = 'Sending...'; err.hidden = true;
+      let ok = false;
+      try { ok = await rpc('accept_shared_quote', {q: id, pick: o.id, who: name}); } catch (e) { console.warn(e); }
+      if (!ok) { err.innerHTML = 'Sorry, that didn\'t go through. Please try again, or ' + contact() + '.'; err.hidden = false; btn.disabled = false; paint(); return; }
+      if (S.web3formsKey) { // let the builder know straight away
+        fetch('https://api.web3forms.com/submit', {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+          body: JSON.stringify({access_key: S.web3formsKey, subject: 'Quote accepted: ' + name + (C && C.suburb ? ', ' + C.suburb : '') + ', ' + cash(p.inc) + ' inc GST', from_name: 'Pronto website', botcheck: '',
+            'Accepted by': name, Client: (C && C.name) || '-', Suburb: (C && C.suburb) || '-', Deck: D.title || '-', Boards: o.name,
+            'Price ex GST': cash(p.ex), 'Total inc GST': cash(p.inc), Deposit: cash(p.depInc) + ' inc GST', Note: 'The quote board picks this up on its next sync and updates the lead.'})}).catch(e => console.warn(e));
+      }
+      res.choice = {option: o.id, name: name}; res.accepted_at = new Date().toISOString();
+      show(res); window.scrollTo({top: 0, behavior: 'smooth'});
+    });
+  }
+  document.getElementById('opts').addEventListener('change', e => { if (e.target.name === 'board' && !accepted) { pick = e.target.value; paint(); } });
+  paint();
+}
+})();
