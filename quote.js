@@ -74,12 +74,45 @@ function show(res){
   };
 
   const box = document.getElementById('acceptBox');
-  const paidPart = () => (B.bank ? '<h2 style="margin-top:14px">Paying the deposit</h2><div class="pre">' + esc(B.bank) + '</div>' : '') ;
+  const ref = 'DECK-' + id.slice(0, 6).toUpperCase();
+  const copyBtn = v => '<button type="button" class="btn copy" data-copy="' + esc(v) + '" style="padding:6px 12px;font-size:14px">Copy</button>';
+  const row = (k, v, big) => '<tr><td>' + esc(k) + '<br><b' + (big ? ' style="font-size:20px"' : '') + '>' + esc(v) + '</b></td><td style="vertical-align:middle">' + copyBtn(v) + '</td></tr>';
+  const bankRows = () => String(B.bank || '').split(/\n+/).map(s => s.trim()).filter(Boolean).map(s => { const m = s.match(/^([^:]{1,40}):\s*(.+)$/); return m ? row(m[1], m[2]) : '<tr><td colspan="2">' + esc(s) + '</td></tr>'; }).join('');
+  const paidPart = () => {
+    if (!B.bank) return '<p class="meta" style="margin-top:12px">We\'ll send you the deposit invoice shortly.</p>';
+    const o = cur(), p = priceOf(o);
+    if (res.deposit_claimed_at) return '<div class="ok" style="margin-top:12px"><b>Deposit sent on ' + esc(day(res.deposit_claimed_at)) + '.</b><br>Thanks! We\'ll confirm once it lands in our account and lock in your start date.</div>' +
+      '<details><summary class="meta">Payment details</summary><table><tbody>' + row('Amount', cash(p.depInc)) + row('Reference', ref) + bankRows() + '</tbody></table></details>';
+    return '<button type="button" class="btn primary big" id="payBtn" style="margin-top:12px">Pay deposit: ' + cash(p.depInc) + '</button>' +
+      '<div id="payBox" hidden style="margin-top:14px"><h2>Pay by bank transfer</h2><p class="meta" style="margin:0 0 6px">Use your banking app. Please put the reference in so we can match your payment.</p>' +
+      '<table><tbody>' + row('Amount', cash(p.depInc), true) + row('Reference', ref, true) + bankRows() + '</tbody></table>' +
+      '<p class="meta">PayID usually arrives straight away. A normal transfer can take up to a business day.</p>' +
+      '<button type="button" class="btn primary big" id="paidBtn">I\'ve sent the deposit</button><p class="err" id="payErr" hidden></p></div>';
+  };
+  const wirePay = () => {
+    box.querySelectorAll('[data-copy]').forEach(b => b.addEventListener('click', () => {
+      const v = b.dataset.copy, ok = () => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy'; }, 1500); };
+      if (navigator.clipboard) navigator.clipboard.writeText(v).then(ok, () => {}); }));
+    const pb = document.getElementById('payBtn'); if (pb) pb.addEventListener('click', () => { document.getElementById('payBox').hidden = false; pb.hidden = true; });
+    const sent = document.getElementById('paidBtn');
+    if (sent) sent.addEventListener('click', async () => {
+      const o = cur(), p = priceOf(o), err = document.getElementById('payErr');
+      sent.disabled = true; sent.textContent = 'Sending...'; err.hidden = true;
+      let ok = false; try { ok = await rpc('claim_deposit', {q: id}); } catch (e) { console.warn(e); }
+      if (!ok) { err.innerHTML = 'Sorry, that didn\'t go through. Please try again, or ' + contact() + '.'; err.hidden = false; sent.disabled = false; sent.textContent = 'I\'ve sent the deposit'; return; }
+      if (S.web3formsKey) fetch('https://api.web3forms.com/submit', {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+        body: JSON.stringify({access_key: S.web3formsKey, subject: 'Deposit sent: ' + ((res.choice && res.choice.name) || (C && C.name) || 'client') + ', ' + cash(p.depInc) + ', ref ' + ref, from_name: 'Pronto website', botcheck: '',
+          Client: (C && C.name) || '-', 'Accepted by': (res.choice && res.choice.name) || '-', Suburb: (C && C.suburb) || '-', Amount: cash(p.depInc) + ' inc GST', Reference: ref,
+          Note: 'The client says they have sent the deposit by bank transfer. Check it has landed before you lock in the start date.'})}).catch(e => console.warn(e));
+      res.deposit_claimed_at = new Date().toISOString(); show(res);
+    });
+  };
   if (accepted) {
     const o = cur(), p = priceOf(o);
     box.innerHTML = '<div class="ok"><b>Quote accepted on ' + esc(day(res.accepted_at)) + '.</b><br>' + esc(o.name) + (xOf(o).length ? ' with ' + esc(xOf(o).map(e => e.name).join(', ')) : '') + ', ' + cash(p.inc) + ' inc GST. Thank you! We\'ll be in touch to lock in your start date.</div>' + paidPart();
+    wirePay();
   } else {
-    box.innerHTML = '<h2>Happy with it?</h2><p class="meta" style="margin:0">Pick your boards above, then accept below. We\'ll be in touch to confirm your start date and send the deposit invoice.</p>' +
+    box.innerHTML = '<h2>Happy with it?</h2><p class="meta" style="margin:0">Pick your boards above, then accept below.' + (B.bank ? ' You can then pay the ' + Math.round((D.deposit || 0.5) * 100) + '% deposit by bank transfer straight away to lock in your start date.' : ' We\'ll be in touch to confirm your start date and send the deposit invoice.') + '</p>' +
       '<label class="f">Your full name<input type="text" id="who" autocomplete="name" maxlength="120"></label>' +
       '<label class="chk"><input type="checkbox" id="agree"><span>I accept this quote' + (B.terms ? ' and the terms' : '') + '.</span></label>' +
       '<button type="button" class="btn primary big" id="acceptBtn" disabled>Accept</button><p class="err" id="err" hidden></p>' +
