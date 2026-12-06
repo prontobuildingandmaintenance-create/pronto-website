@@ -86,7 +86,7 @@ function show(res){
     return '<button type="button" class="btn primary big" id="payBtn" style="margin-top:12px">Pay deposit: ' + cash(p.depInc) + '</button>' +
       '<div id="payBox" hidden style="margin-top:14px"><h2>Pay by bank transfer</h2><p class="meta" style="margin:0 0 6px">Use your banking app. Please put the reference in so we can match your payment.</p>' +
       '<table><tbody>' + row('Amount', cash(p.depInc), true, p.depInc.toFixed(2)) + row('Reference', ref, true) + bankRows() + '</tbody></table>' +
-      '<p class="meta">PayID usually arrives straight away. A normal transfer can take up to a business day.</p>' +
+      '<p class="meta">A bank transfer can take up to a business day to arrive.</p>' +
       '<button type="button" class="btn primary big" id="paidBtn">I\'ve sent the deposit</button><p class="err" id="payErr" hidden></p></div>';
   };
   const wirePay = () => {
