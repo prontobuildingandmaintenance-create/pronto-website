@@ -25,9 +25,10 @@ else rpc('get_shared_quote', {q: id}).then(res => {
 
 function show(res){
   const D = res.data, O = D.options || [], g = +D.gst || 0.1, accepted = res.choice && res.accepted_at;
-  let pick = accepted ? res.choice.option : (O[0] && O[0].id);
-  const priceOf = o => { const ex = o.ex, inc = Math.round(ex * (1 + g)), dep = Math.round(ex * (D.deposit || 0.5)), depInc = Math.round(dep * (1 + g));
-    return {ex: ex, inc: inc, gst: inc - ex, dep: dep, depInc: depInc, bal: ex - dep, balInc: inc - depInc, perM2: o.area > 0 ? Math.round(ex / o.area) : 0}; };
+  let pick = accepted ? res.choice.option : (O[0] && O[0].id), chosen = accepted ? (res.choice.extras || []).slice() : [];
+  const xOf = o => (o.extras || []).filter(e => chosen.indexOf(e.key) >= 0);
+  const priceOf = o => { const ex = o.ex + xOf(o).reduce((s, e) => s + e.ex, 0), inc = Math.round(ex * (1 + g)), dep = Math.round(ex * (D.deposit || 0.5)), depInc = Math.round(dep * (1 + g));
+    return {ex: ex, inc: inc, gst: inc - ex, dep: dep, depInc: depInc, bal: ex - dep, balInc: inc - depInc, perM2: o.area > 0 ? Math.round(o.ex / o.area) : 0}; };
   const cur = () => O.find(o => o.id === pick) || O[0];
   const C = D.client, B = D.biz || {};
   document.title = 'Your deck quote' + (B.name ? ' | ' + B.name : '');
@@ -43,20 +44,28 @@ function show(res){
     '</div><div class="side">' +
       '<div class="card"><h2>' + (accepted ? 'Your decking' : (O.length > 1 ? 'Choose your decking' : 'Your decking')) + '</h2><div class="opts" id="opts">' +
         O.map(o => { const p = priceOf(o); return '<label class="opt' + (accepted ? ' locked' : '') + '"><input type="radio" name="board" value="' + esc(o.id) + '"' + (o.id === pick ? ' checked' : '') + (accepted && o.id !== pick ? ' disabled' : '') + '>' +
-          '<span class="nm">' + esc(o.name) + '<small>' + cash(p.perM2) + ' per m² ex GST</small></span><span class="pr">' + cash(p.inc) + '<small>inc GST</small></span></label>'; }).join('') +
+          '<span class="nm">' + esc(o.name) + '<small>' + cash(p.perM2) + ' per m² ex GST</small></span><span class="pr">' + cash(Math.round(o.ex * (1 + g))) + '<small>inc GST' + ((o.extras || []).length ? ', deck only' : '') + '</small></span></label>'; }).join('') +
       '</div></div>' +
+      '<div class="card" id="xcard" hidden><h2>' + (accepted ? 'Extras' : 'Optional extras') + '</h2>' + (accepted ? '' : '<p class="meta" style="margin:0 0 10px">Not in the deck price. Tick any you\'d like added.</p>') + '<div class="opts" id="xopts"></div></div>' +
       '<div class="card"><h2>Price</h2><table><tbody id="price"></tbody></table></div>' +
       '<div class="card noprint" id="acceptBox"></div>' +
     '</div></div>' +
     '<footer>' + esc(B.name || '') + (B.abn ? ' · ABN ' + esc(B.abn) : '') + (B.phone ? ' · ' + esc(B.phone) : '') + (B.email ? ' · <a href="mailto:' + esc(B.email) + '">' + esc(B.email) + '</a>' : '') + '</footer>';
 
   const paint = () => {
-    const o = cur(), p = priceOf(o);
+    const o = cur(), X = o.extras || [];
+    chosen = chosen.filter(k => X.some(e => e.key === k)); // an extra not offered with these boards drops off
+    const p = priceOf(o), picked = xOf(o);
     document.getElementById('pic').src = o.img || '';
-    document.getElementById('text').textContent = o.text || '';
+    document.getElementById('text').textContent = (o.text || '') + (picked.length ? '\n\nAdded: ' + picked.map(e => e.name).join(', ') + '.' : '');
+    const xc = document.getElementById('xcard'), shown = accepted ? picked : X;
+    xc.hidden = !shown.length;
+    document.getElementById('xopts').innerHTML = shown.map(e => '<label class="opt' + (accepted ? ' locked' : '') + '"><input type="checkbox" value="' + esc(e.key) + '"' + (chosen.indexOf(e.key) >= 0 ? ' checked' : '') + (accepted ? ' disabled' : '') + '>' +
+      '<span class="nm">' + esc(e.name) + '</span><span class="pr">+ ' + cash(Math.round(e.ex * (1 + g))) + '<small>inc GST</small></span></label>').join('');
     document.getElementById('price').innerHTML =
+      (picked.length ? '<tr><td>Deck in ' + esc(o.name) + '</td><td>' + cash(o.ex) + '</td></tr>' + picked.map(e => '<tr><td>' + esc(e.name) + '</td><td>' + cash(e.ex) + '</td></tr>').join('') : '') +
       '<tr><td>Price ex GST</td><td>' + cash(p.ex) + '</td></tr>' +
-      (p.perM2 ? '<tr><td>Price per m² ex GST <span class="meta">(' + o.area + ' m²)</span></td><td>' + cash(p.perM2) + '</td></tr>' : '') +
+      (p.perM2 && !picked.length ? '<tr><td>Price per m² ex GST <span class="meta">(' + o.area + ' m²)</span></td><td>' + cash(p.perM2) + '</td></tr>' : '') +
       '<tr><td>GST</td><td>' + cash(p.gst) + '</td></tr>' +
       '<tr class="total"><td>Total inc GST</td><td>' + cash(p.inc) + '</td></tr>' +
       '<tr><td>Deposit to secure your start date (' + Math.round((D.deposit || 0.5) * 100) + '%)</td><td>' + cash(p.depInc) + '<br><span class="meta">inc GST</span></td></tr>' +
@@ -68,7 +77,7 @@ function show(res){
   const paidPart = () => (B.bank ? '<h2 style="margin-top:14px">Paying the deposit</h2><div class="pre">' + esc(B.bank) + '</div>' : '') ;
   if (accepted) {
     const o = cur(), p = priceOf(o);
-    box.innerHTML = '<div class="ok"><b>Quote accepted on ' + esc(day(res.accepted_at)) + '.</b><br>' + esc(o.name) + ', ' + cash(p.inc) + ' inc GST. Thank you! We\'ll be in touch to lock in your start date.</div>' + paidPart();
+    box.innerHTML = '<div class="ok"><b>Quote accepted on ' + esc(day(res.accepted_at)) + '.</b><br>' + esc(o.name) + (xOf(o).length ? ' with ' + esc(xOf(o).map(e => e.name).join(', ')) : '') + ', ' + cash(p.inc) + ' inc GST. Thank you! We\'ll be in touch to lock in your start date.</div>' + paidPart();
   } else {
     box.innerHTML = '<h2>Happy with it?</h2><p class="meta" style="margin:0">Pick your boards above, then accept below. We\'ll be in touch to confirm your start date and send the deposit invoice.</p>' +
       '<label class="f">Your full name<input type="text" id="who" autocomplete="name" maxlength="120"></label>' +
@@ -82,19 +91,21 @@ function show(res){
       const o = cur(), p = priceOf(o), name = who.value.trim();
       btn.disabled = true; btn.textContent = 'Sending...'; err.hidden = true;
       let ok = false;
-      try { ok = await rpc('accept_shared_quote', {q: id, pick: o.id, who: name}); } catch (e) { console.warn(e); }
+      const picked = xOf(o);
+      try { ok = await rpc('accept_shared_quote', {q: id, pick: o.id, who: name, extras: picked.map(e => e.key)}); } catch (e) { console.warn(e); }
       if (!ok) { err.innerHTML = 'Sorry, that didn\'t go through. Please try again, or ' + contact() + '.'; err.hidden = false; btn.disabled = false; paint(); return; }
       if (S.web3formsKey) { // let the builder know straight away
         fetch('https://api.web3forms.com/submit', {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'},
           body: JSON.stringify({access_key: S.web3formsKey, subject: 'Quote accepted: ' + name + (C && C.suburb ? ', ' + C.suburb : '') + ', ' + cash(p.inc) + ' inc GST', from_name: 'Pronto website', botcheck: '',
-            'Accepted by': name, Client: (C && C.name) || '-', Suburb: (C && C.suburb) || '-', Deck: D.title || '-', Boards: o.name,
+            'Accepted by': name, Client: (C && C.name) || '-', Suburb: (C && C.suburb) || '-', Deck: D.title || '-', Boards: o.name, Extras: picked.length ? picked.map(e => e.name + ' (' + cash(Math.round(e.ex * (1 + g))) + ' inc GST)').join(', ') : 'None',
             'Price ex GST': cash(p.ex), 'Total inc GST': cash(p.inc), Deposit: cash(p.depInc) + ' inc GST', Note: 'The quote board picks this up on its next sync and updates the lead.'})}).catch(e => console.warn(e));
       }
-      res.choice = {option: o.id, name: name}; res.accepted_at = new Date().toISOString();
+      res.choice = {option: o.id, name: name, extras: picked.map(e => e.key)}; res.accepted_at = new Date().toISOString();
       show(res); window.scrollTo({top: 0, behavior: 'smooth'});
     });
   }
   document.getElementById('opts').addEventListener('change', e => { if (e.target.name === 'board' && !accepted) { pick = e.target.value; paint(); } });
+  document.getElementById('xopts').addEventListener('change', e => { if (accepted || e.target.type !== 'checkbox') return; const k = e.target.value; chosen = chosen.filter(x => x !== k); if (e.target.checked) chosen.push(k); paint(); });
   paint();
 }
 })();
