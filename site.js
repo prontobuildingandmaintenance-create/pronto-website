@@ -31,7 +31,7 @@ const HEIGHTS = [
   [1400, 'High', 'Over 1 m, includes a balustrade']
 ];
 const FASCIAS = [
-  ['boards', 'Matching boards', 'Same boards as the deck'],
+  ['edge', 'Matching boards', 'Square edge boards to match the deck'],
   ['fasciaPine188', 'Painted pine', 'Primed pine fascia board'],
   ['none', 'None', 'No fascia']
 ];
@@ -41,9 +41,11 @@ const opt = (name, v, t, s, checked, extra) => '<label class="opt"><input type="
 function deck(o){
   const L = o.L * 1000, W = o.W * 1000, p = DP.PRODUCTS[o.board];
   const sw = o.stepW === 'full' ? L : Math.min(+o.stepW, L);
-  return {pts: [[0, 0], [L, 0], [L, W], [0, W]], house: o.attached ? [0] : [], board: o.board, dir: 'h', frame: true, fascia: o.fascia,
-    height: o.height, joist: '', bearer: '', steps: o.stepN ? [{w: sw, n: o.stepN}] : [],
-    balustrade: 0, demo: o.demo ? o.L * o.W : 0, skips: o.demo ? (o.L * o.W > 30 ? 2 : 1) : 0, oil: !!p.timber, extras: []};
+  // same defaults as a new design in the quote board's deck designer
+  return {pts: [[0, 0], [L, 0], [L, W], [0, W]], house: o.attached ? [0] : [], board: o.board, dir: 'h', frame: true, fascia: o.fascia, fasciaRows: 0, breaks: null,
+    height: o.height, joist: '', bearer: '', bearerPly: '', wallPlate: true, bearerPos: null, steps: o.stepN ? [{w: sw, n: o.stepN}] : [],
+    balustrade: 0, balSides: null, rdDemo: true, demo: o.demo ? o.L * o.W : 0, skips: o.demo ? (o.L * o.W > 30 ? 2 : 1) : 0, oil: !!p.timber, extras: [],
+    optOil: false, optBal: false, optSteps: false, holes: [], kind: 'build'};
 }
 const ref = BOARDS.map(b => DP.calc(deck({L: 6, W: 4, board: b[0], fascia: 'none', height: 450, stepN: 0, stepW: 1800, attached: true})).total);
 const lo = Math.min.apply(null, ref), hi = Math.max.apply(null, ref);
@@ -84,7 +86,7 @@ try { if (leadRef) sessionStorage.setItem('pronto.ref', leadRef); else leadRef =
   const setSel = (id, v) => { if (v != null && Array.from($(id).options).some(x => x.value === v)) $(id).value = v; };
   if (Q.has('L')) setNum('#L', Q.get('L'), 1, 30);
   if (Q.has('W')) setNum('#W', Q.get('W'), 1, 20);
-  setRadio('board', Q.get('b')); setRadio('height', Q.get('h')); setRadio('fascia', Q.get('f')); setRadio('attached', Q.get('a'));
+  setRadio('board', Q.get('b')); setRadio('height', Q.get('h')); setRadio('fascia', Q.get('f') === 'boards' ? 'edge' : Q.get('f')); setRadio('attached', Q.get('a'));
   setSel('#stepN', Q.get('s')); setSel('#stepW', Q.get('sw'));
   if (Q.get('d') === '1') $('#demo').checked = true;
   if (Q.get('r')) $('#welcome').hidden = false;
