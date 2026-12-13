@@ -25,6 +25,7 @@ const BOARDS = [
   ['msElevate', 'MoistureShield Elevate', 'Composite, no oiling needed'],
   ['msMeridian', 'MoistureShield Meridian', 'Composite, wood-grain look'],
   ['msVision', 'MoistureShield Vision', 'Premium composite, no oiling'],
+  ['trexSelect', 'Trex Select', 'Composite, no oiling needed'],
   ['trexTranscend', 'Trex Transcend', 'Premium composite, no oiling']
 ];
 const HEIGHTS = [
