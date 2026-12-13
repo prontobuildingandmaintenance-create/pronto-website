@@ -28,9 +28,8 @@ const BOARDS = [
   ['trexTranscend', 'Trex Transcend', 'Premium composite, no oiling']
 ];
 const HEIGHTS = [
-  [250, 'Ground level', 'Under 300 mm'],
-  [450, 'Low', '300 to 600 mm'],
-  [800, 'Raised', '600 mm to 1 m'],
+  [250, 'Ground level', 'Under 400 mm'],
+  [700, 'Raised', '400 mm to 1 m'],
   [1400, 'High', 'Over 1 m, includes a balustrade']
 ];
 const FASCIA = 'edge'; // every deck gets square edge boards round the edge, to match; not asked
@@ -52,7 +51,7 @@ $('#boards').innerHTML = BOARDS.map((b, i) => {
   const lvl = 1 + Math.round((ref[i] - lo) / (hi - lo) * 2);
   return opt('board', b[0], b[1], b[2] + '<br><b style="display:inline;color:#1e6b47">' + '$$$'.slice(0, lvl) + '</b><span style="display:inline;color:#c3ccc6">' + '$$$'.slice(lvl) + '</span>', i === 0, '<i class="sw" style="background:' + DP.PRODUCTS[b[0]].col + '"></i>');
 }).join('');
-$('#heights').innerHTML = HEIGHTS.map((h, i) => opt('height', h[0], h[1], h[2], i === 1)).join('');
+$('#heights').innerHTML = HEIGHTS.map((h, i) => opt('height', h[0], h[1], h[2], i === 0)).join('');
 
 /* ---------- live price ---------- */
 const money = n => '$' + Math.round(n).toLocaleString('en-AU');
@@ -85,7 +84,7 @@ try { if (leadRef) sessionStorage.setItem('pronto.ref', leadRef); else leadRef =
   const setSel = (id, v) => { if (v != null && Array.from($(id).options).some(x => x.value === v)) $(id).value = v; };
   if (Q.has('L')) setNum('#L', Q.get('L'), 1, 30);
   if (Q.has('W')) setNum('#W', Q.get('W'), 1, 20);
-  setRadio('board', Q.get('b')); setRadio('height', Q.get('h')); setRadio('attached', Q.get('a'));
+  setRadio('board', Q.get('b')); if (Q.has('h')) { const hv = +Q.get('h'); setRadio('height', hv <= 450 ? 250 : hv <= 1000 ? 700 : 1400); } setRadio('attached', Q.get('a'));
   setSel('#stepN', Q.get('s')); setSel('#stepW', Q.get('sw'));
   if (Q.get('d') === '1') $('#demo').checked = true;
   if (Q.get('r')) $('#welcome').hidden = false;
