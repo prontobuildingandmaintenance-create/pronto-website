@@ -37,14 +37,15 @@ function show(res){
     '<h1>Your deck quote' + (C && C.name ? ', ' + esc(C.name.split(/\s+/)[0]) : '') + '</h1>' +
     '<p class="sub">' + (C && C.suburb ? esc(C.suburb) + ' · ' : '') + 'Prepared ' + esc(day(D.created)) + (accepted ? '' : ' · Valid until ' + esc(day(res.expires_at))) + '</p>' +
     '<div class="grid"><div>' +
-      '<div class="card"><img class="pic" id="pic" alt="3D view of your deck"><p class="meta" style="margin:8px 0 0">Artist\'s impression. Colours and finishes are a guide only.</p></div>' +
+      '<div class="card"><div class="picwrap"><img class="pic" id="pic" alt="3D view of your deck"><img class="pic pic2" id="pic2" alt="" aria-hidden="true"></div>' +
+        '<p class="meta" style="margin:8px 0 0"><b id="picName"></b>' + (O.length > 1 && !accepted ? ' Pick another board to see your deck in that colour.' : '') + ' Artist\'s impression. Colours and finishes are a guide only.</p></div>' +
       '<div class="card"><h2>Project overview</h2><p class="pre" id="text"></p></div>' +
       (D.plan ? '<div class="card plan"><h2>Deck plan</h2>' + D.plan + '</div>' : '') +
       (B.terms ? '<div class="card"><h2>Terms</h2><div class="pre meta">' + esc(B.terms) + '</div></div>' : '') +
     '</div><div class="side">' +
       '<div class="card"><h2>' + (accepted ? 'Your decking' : (O.length > 1 ? 'Choose your decking' : 'Your decking')) + '</h2><div class="opts" id="opts">' +
         O.map(o => { const p = priceOf(o); return '<label class="opt' + (accepted ? ' locked' : '') + '"><input type="radio" name="board" value="' + esc(o.id) + '"' + (o.id === pick ? ' checked' : '') + (accepted && o.id !== pick ? ' disabled' : '') + '>' +
-          '<span class="nm">' + esc(o.name) + '<small>' + cash(p.perM2) + ' per m² + GST</small></span><span class="pr">' + cash(o.ex) + '<small>+ GST' + ((o.extras || []).length ? ', deck only' : '') + '</small></span></label>'; }).join('') +
+          (O.length > 1 && o.img ? '<img class="th" src="' + esc(o.img) + '" alt="">' : '') + '<span class="nm">' + esc(o.name) + '<small>' + cash(p.perM2) + ' per m² + GST</small></span><span class="pr">' + cash(o.ex) + '<small>+ GST' + ((o.extras || []).length ? ', deck only' : '') + '</small></span></label>'; }).join('') +
       '</div></div>' +
       '<div class="card" id="xcard" hidden><h2>' + (accepted ? 'Extras' : 'Optional extras') + '</h2>' + (accepted ? '' : '<p class="meta" style="margin:0 0 10px">Not in the deck price. Tick any you\'d like added.</p>') + '<div class="opts" id="xopts"></div></div>' +
       '<div class="card"><h2>Price</h2><table><tbody id="price"></tbody></table></div>' +
@@ -56,7 +57,15 @@ function show(res){
     const o = cur(), X = o.extras || [];
     chosen = chosen.filter(k => X.some(e => e.key === k)); // an extra not offered with these boards drops off
     const p = priceOf(o), picked = xOf(o);
-    document.getElementById('pic').src = o.img || '';
+    // cross-fade to the picked board's picture: the new one fades in on top, then becomes the base
+    const pic = document.getElementById('pic'), top = document.getElementById('pic2');
+    document.getElementById('picName').textContent = O.length > 1 ? 'Shown in ' + o.name + '.' : '';
+    if (!pic.getAttribute('src')) pic.src = o.img || '';
+    else if (pic.getAttribute('src') !== (o.img || '')) {
+      top.style.transition = 'none'; top.style.opacity = 0; top.src = o.img || '';
+      requestAnimationFrame(() => { top.style.transition = ''; top.style.opacity = 1; });
+      clearTimeout(top._t); top._t = setTimeout(() => { pic.src = o.img || ''; top.style.transition = 'none'; top.style.opacity = 0; }, 380);
+    }
     document.getElementById('text').textContent = (o.text || '') + (picked.length ? '\n\nAdded: ' + picked.map(e => e.name).join(', ') + '.' : '');
     const xc = document.getElementById('xcard'), shown = accepted ? picked : X;
     xc.hidden = !shown.length;
