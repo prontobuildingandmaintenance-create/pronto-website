@@ -44,7 +44,7 @@ function show(res){
     '</div><div class="side">' +
       '<div class="card"><h2>' + (accepted ? 'Your decking' : (O.length > 1 ? 'Choose your decking' : 'Your decking')) + '</h2><div class="opts" id="opts">' +
         O.map(o => { const p = priceOf(o); return '<label class="opt' + (accepted ? ' locked' : '') + '"><input type="radio" name="board" value="' + esc(o.id) + '"' + (o.id === pick ? ' checked' : '') + (accepted && o.id !== pick ? ' disabled' : '') + '>' +
-          '<span class="nm">' + esc(o.name) + '<small>' + cash(p.perM2) + ' per m² ex GST</small></span><span class="pr">' + cash(Math.round(o.ex * (1 + g))) + '<small>inc GST' + ((o.extras || []).length ? ', deck only' : '') + '</small></span></label>'; }).join('') +
+          '<span class="nm">' + esc(o.name) + '<small>' + cash(p.perM2) + ' per m² ex GST</small></span><span class="pr">' + cash(o.ex) + '<small>+ GST' + ((o.extras || []).length ? ', deck only' : '') + '</small></span></label>'; }).join('') +
       '</div></div>' +
       '<div class="card" id="xcard" hidden><h2>' + (accepted ? 'Extras' : 'Optional extras') + '</h2>' + (accepted ? '' : '<p class="meta" style="margin:0 0 10px">Not in the deck price. Tick any you\'d like added.</p>') + '<div class="opts" id="xopts"></div></div>' +
       '<div class="card"><h2>Price</h2><table><tbody id="price"></tbody></table></div>' +
@@ -61,16 +61,17 @@ function show(res){
     const xc = document.getElementById('xcard'), shown = accepted ? picked : X;
     xc.hidden = !shown.length;
     document.getElementById('xopts').innerHTML = shown.map(e => '<label class="opt' + (accepted ? ' locked' : '') + '"><input type="checkbox" value="' + esc(e.key) + '"' + (chosen.indexOf(e.key) >= 0 ? ' checked' : '') + (accepted ? ' disabled' : '') + '>' +
-      '<span class="nm">' + esc(e.name) + '</span><span class="pr">+ ' + cash(Math.round(e.ex * (1 + g))) + '<small>inc GST</small></span></label>').join('');
+      '<span class="nm">' + esc(e.name) + '</span><span class="pr">+ ' + cash(e.ex) + '<small>+ GST</small></span></label>').join('');
     document.getElementById('price').innerHTML =
       (picked.length ? '<tr><td>Deck in ' + esc(o.name) + '</td><td>' + cash(o.ex) + '</td></tr>' + picked.map(e => '<tr><td>' + esc(e.name) + '</td><td>' + cash(e.ex) + '</td></tr>').join('') : '') +
-      '<tr><td>Price ex GST</td><td>' + cash(p.ex) + '</td></tr>' +
-      (p.perM2 && !picked.length ? '<tr><td>Price per m² ex GST <span class="meta">(' + o.area + ' m²)</span></td><td>' + cash(p.perM2) + '</td></tr>' : '') +
-      '<tr><td>GST</td><td>' + cash(p.gst) + '</td></tr>' +
-      '<tr class="total"><td>Total inc GST</td><td>' + cash(p.inc) + '</td></tr>' +
-      '<tr><td>Deposit to secure your start date (' + Math.round((D.deposit || 0.5) * 100) + '%)</td><td>' + cash(p.depInc) + '<br><span class="meta">inc GST</span></td></tr>' +
-      '<tr><td>Balance on completion</td><td>' + cash(p.balInc) + '<br><span class="meta">inc GST</span></td></tr>';
-    if (!accepted) { const b = document.getElementById('acceptBtn'); if (b) b.textContent = 'Accept: ' + o.name + ', ' + cash(p.inc); }
+      // prices are shown ex GST; the GST and the amounts actually paid are still spelled out
+      '<tr class="total"><td>Price</td><td>' + cash(p.ex) + '<br><span class="meta">+ GST</span></td></tr>' +
+      (p.perM2 && !picked.length ? '<tr><td>Price per m² <span class="meta">(' + o.area + ' m²)</span></td><td>' + cash(p.perM2) + '<br><span class="meta">+ GST</span></td></tr>' : '') +
+      '<tr><td>GST (10%)</td><td>' + cash(p.gst) + '</td></tr>' +
+      '<tr><td>Total inc GST</td><td>' + cash(p.inc) + '</td></tr>' +
+      '<tr><td>Deposit to secure your start date (' + Math.round((D.deposit || 0.5) * 100) + '%)</td><td>' + cash(p.dep) + ' + GST<br><span class="meta">' + cash(p.depInc) + ' to pay</span></td></tr>' +
+      '<tr><td>Balance on completion</td><td>' + cash(p.bal) + ' + GST<br><span class="meta">' + cash(p.balInc) + ' to pay</span></td></tr>';
+    if (!accepted) { const b = document.getElementById('acceptBtn'); if (b) b.textContent = 'Accept: ' + o.name + ', ' + cash(p.ex) + ' + GST'; }
   };
 
   const box = document.getElementById('acceptBox');
@@ -109,7 +110,7 @@ function show(res){
   };
   if (accepted) {
     const o = cur(), p = priceOf(o);
-    box.innerHTML = '<div class="ok"><b>Quote accepted on ' + esc(day(res.accepted_at)) + '.</b><br>' + esc(o.name) + (xOf(o).length ? ' with ' + esc(xOf(o).map(e => e.name).join(', ')) : '') + ', ' + cash(p.inc) + ' inc GST. Thank you! We\'ll be in touch to lock in your start date.</div>' + paidPart();
+    box.innerHTML = '<div class="ok"><b>Quote accepted on ' + esc(day(res.accepted_at)) + '.</b><br>' + esc(o.name) + (xOf(o).length ? ' with ' + esc(xOf(o).map(e => e.name).join(', ')) : '') + ', ' + cash(p.ex) + ' + GST (' + cash(p.inc) + ' inc GST). Thank you! We\'ll be in touch to lock in your start date.</div>' + paidPart();
     wirePay();
   } else {
     box.innerHTML = '<h2>Happy with it?</h2><p class="meta" style="margin:0">Pick your boards above, then accept below.' + (B.bank ? ' You can then pay the ' + Math.round((D.deposit || 0.5) * 100) + '% deposit by bank transfer straight away to lock in your start date.' : ' We\'ll be in touch to confirm your start date and send the deposit invoice.') + '</p>' +
@@ -129,9 +130,9 @@ function show(res){
       if (!ok) { err.innerHTML = 'Sorry, that didn\'t go through. Please try again, or ' + contact() + '.'; err.hidden = false; btn.disabled = false; paint(); return; }
       if (S.web3formsKey) { // let the builder know straight away
         fetch('https://api.web3forms.com/submit', {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'},
-          body: JSON.stringify({access_key: S.web3formsKey, subject: 'Quote accepted: ' + name + (C && C.suburb ? ', ' + C.suburb : '') + ', ' + cash(p.inc) + ' inc GST', from_name: 'Pronto website', botcheck: '',
-            'Accepted by': name, Client: (C && C.name) || '-', Suburb: (C && C.suburb) || '-', Deck: D.title || '-', Boards: o.name, Extras: picked.length ? picked.map(e => e.name + ' (' + cash(Math.round(e.ex * (1 + g))) + ' inc GST)').join(', ') : 'None',
-            'Price ex GST': cash(p.ex), 'Total inc GST': cash(p.inc), Deposit: cash(p.depInc) + ' inc GST', Note: 'The quote board picks this up on its next sync and updates the lead.'})}).catch(e => console.warn(e));
+          body: JSON.stringify({access_key: S.web3formsKey, subject: 'Quote accepted: ' + name + (C && C.suburb ? ', ' + C.suburb : '') + ', ' + cash(p.ex) + ' + GST', from_name: 'Pronto website', botcheck: '',
+            'Accepted by': name, Client: (C && C.name) || '-', Suburb: (C && C.suburb) || '-', Deck: D.title || '-', Boards: o.name, Extras: picked.length ? picked.map(e => e.name + ' (' + cash(e.ex) + ' + GST)').join(', ') : 'None',
+            'Price ex GST': cash(p.ex), 'Total inc GST': cash(p.inc), Deposit: cash(p.dep) + ' + GST (' + cash(p.depInc) + ' inc GST)', Note: 'The quote board picks this up on its next sync and updates the lead.'})}).catch(e => console.warn(e));
       }
       res.choice = {option: o.id, name: name, extras: picked.map(e => e.key)}; res.accepted_at = new Date().toISOString();
       show(res); window.scrollTo({top: 0, behavior: 'smooth'});
