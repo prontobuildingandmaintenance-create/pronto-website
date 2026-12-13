@@ -82,6 +82,19 @@ section.block{padding:56px 0}
 footer{background:#14241d;color:#cfdad4;padding:30px 0 90px;font-size:15px}
 footer a{color:#fff}
 .mobilebar{display:none}
+.sharebtn{width:100%;margin-top:10px}
+.compare{margin-top:16px}
+.cmp{display:grid;gap:8px}
+.cmprow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;color:var(--ink);background:#fff;border:2px solid var(--line);border-radius:11px;padding:10px 14px;cursor:pointer}
+.cmprow:hover{border-color:#b9c9bf}
+.cmprow.on{border-color:var(--green);background:var(--green-l)}
+.cmprow .sw{width:34px;height:34px;border-radius:8px}
+.cmprow b{display:block}
+.cmprow span{color:var(--sub);font-size:14px}
+.cmprow .rng{font-weight:800;white-space:nowrap;text-align:right}
+.cmprow .rng small{display:block;font-weight:500;color:var(--sub);font-size:12px}
+.welcome{background:#fff6e6;border:1px solid #f0d29e;border-radius:11px;padding:12px 14px;margin:0 0 14px}
+@media (max-width:520px){ .cmprow{grid-template-columns:auto minmax(0,1fr)} .cmprow .rng{grid-column:2;text-align:left} }
 @media (max-width:820px){
   .calcgrid,.formgrid,.how{grid-template-columns:1fr}
   .result{position:static}
@@ -121,6 +134,7 @@ footer a{color:#fff}
       <form id="calcForm" autocomplete="off" onsubmit="return false">
         <h2>Deck price calculator</h2>
         <p class="sub">Rough numbers are fine. We measure properly on site.</p>
+        <div class="welcome" id="welcome" hidden><b>Thanks for your enquiry!</b> Set your rough size, height and steps below. Every board type is priced side by side underneath, so you can compare your options. When you're ready, book your free onsite consultation at the bottom.</div>
 
         <h3>1. How big?</h3>
         <div class="row2">
@@ -167,9 +181,16 @@ footer a{color:#fff}
         <div id="warnTxt"></div>
         <ul id="inclTxt"></ul>
         <a class="btn primary big" href="#book" id="toBook">Book my free onsite consultation</a>
+        <button type="button" class="btn sharebtn" id="shareBtn">Save or share this price</button>
         <p class="fine">Estimate only, based on current supplier prices and a simple, level site. Your fixed price is confirmed after a free onsite consultation.</p>
       </aside>
     </div>
+  </div>
+
+  <div class="card compare" id="compare">
+    <h2>Your deck in every board</h2>
+    <p class="sub" id="compareSub">Same size, height, steps and fascia. Tap a board to switch to it.</p>
+    <div class="cmp" id="cmpList"></div>
   </div>
 </div>
 
@@ -289,8 +310,8 @@ footer a{color:#fff}
   <a class="btn primary" href="#book">Book free consult</a>
 </div>
 
-<script src="price-engine.js"></script>
-<script src="config.js"></script>
-<script src="site.js"></script>
+<script src="price-engine.js?v=3"></script>
+<script src="config.js?v=3"></script>
+<script src="site.js?v=3"></script>
 </body>
 </html>

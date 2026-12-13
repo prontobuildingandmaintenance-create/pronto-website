@@ -64,12 +64,39 @@ function inputs(){
   return {L: num('#L', 1, 30, 6), W: num('#W', 1, 20, 4), attached: radio('attached') === '1', board: radio('board'), height: +radio('height'),
     stepN: +$('#stepN').value, stepW: $('#stepW').value, fascia: radio('fascia'), demo: $('#demo').checked};
 }
-function update(){
-  const o = inputs(), d = deck(o);
-  const g0 = DP.calc(d);
-  if (o.height > 1000) { d.balustrade = Math.round(g0.exposedLen / 100) / 10; }
+// price one set of choices: the deck, its middle price and the range shown
+function priceFor(o){
+  const d = deck(o), g0 = DP.calc(d);
+  if (o.height > 1000) d.balustrade = Math.round(g0.exposedLen / 100) / 10; // over 1 m needs a balustrade on the open sides
   const g = o.height > 1000 ? DP.calc(d) : g0;
-  const low = Math.floor(g.total * (1 - S.rangeLow) / 100) * 100, high = Math.ceil(g.total * (1 + S.rangeHigh) / 100) * 100;
+  return {d: d, total: g.total, low: Math.floor(g.total * (1 - S.rangeLow) / 100) * 100, high: Math.ceil(g.total * (1 + S.rangeHigh) / 100) * 100};
+}
+
+/* ---------- links that open the calculator already set up ----------
+   ?L=6&W=4&b=merbau140rl&h=450&s=2&sw=1800&f=boards&a=1&d=0, plus r=<lead id> on links sent from the quote board,
+   so a booking from that link lands on the same lead card. */
+const Q = new URLSearchParams(location.search);
+let leadRef = (Q.get('r') || '').replace(/[^\w-]/g, '').slice(0, 60);
+try { if (leadRef) sessionStorage.setItem('pronto.ref', leadRef); else leadRef = sessionStorage.getItem('pronto.ref') || ''; } catch (e) { /* storage blocked */ }
+(function applyLink(){
+  const setNum = (id, v, min, max) => { const n = parseFloat(v); if (isFinite(n)) $(id).value = Math.min(max, Math.max(min, Math.round(n * 10) / 10)); };
+  const setRadio = (n, v) => { const el = v != null && document.querySelector('input[name="' + n + '"][value="' + CSS.escape(String(v)) + '"]'); if (el) el.checked = true; };
+  const setSel = (id, v) => { if (v != null && Array.from($(id).options).some(x => x.value === v)) $(id).value = v; };
+  if (Q.has('L')) setNum('#L', Q.get('L'), 1, 30);
+  if (Q.has('W')) setNum('#W', Q.get('W'), 1, 20);
+  setRadio('board', Q.get('b')); setRadio('height', Q.get('h')); setRadio('fascia', Q.get('f')); setRadio('attached', Q.get('a'));
+  setSel('#stepN', Q.get('s')); setSel('#stepW', Q.get('sw'));
+  if (Q.get('d') === '1') $('#demo').checked = true;
+  if (Q.get('r')) $('#welcome').hidden = false;
+})();
+function linkFor(o, withRef){
+  const p = new URLSearchParams({L: o.L, W: o.W, b: o.board, h: o.height, s: o.stepN, sw: o.stepW, f: o.fascia, a: o.attached ? 1 : 0, d: o.demo ? 1 : 0});
+  if (withRef && leadRef) p.set('r', leadRef);
+  return location.origin + location.pathname + '?' + p.toString();
+}
+
+function update(){
+  const o = inputs(), P = priceFor(o), d = P.d, low = P.low, high = P.high, g = {total: P.total};
   const b = BOARDS.find(x => x[0] === o.board), h = HEIGHTS.find(x => x[0] === o.height), f = FASCIAS.find(x => x[0] === o.fascia);
   const area = Math.round(o.L * o.W * 10) / 10;
   const summary = o.L + ' x ' + o.W + ' m ' + b[1] + ' deck (' + area + ' m²), ' + h[1].toLowerCase() + ', ' + (o.stepN ? o.stepN + (o.stepN === 8 ? '+' : '') + ' step' + (o.stepN > 1 ? 's' : '') : 'no steps') + ', ' + (o.fascia === 'none' ? 'no fascia' : f[1].toLowerCase() + ' fascia') + (o.attached ? ', against the house' : ', freestanding') + (o.demo ? ', old deck removed' : '');
@@ -87,7 +114,26 @@ function update(){
   if (o.demo) inc.push('Removing the old deck, with skip bin');
   $('#inclTxt').innerHTML = inc.map(t => '<li>' + t + '</li>').join('');
   $('#estBox').innerHTML = 'Your estimate: ' + money(low) + ' to ' + money(high) + '<small>' + summary + '. This is sent with your request.</small>';
+  // every board at the same size, cheapest first
+  const rows = BOARDS.map(x => { const p = priceFor(Object.assign({}, o, {board: x[0]})); return {b: x, p: p}; }).sort((a, z) => a.p.total - z.p.total);
+  $('#cmpList').innerHTML = rows.map(r => '<button type="button" class="cmprow' + (r.b[0] === o.board ? ' on' : '') + '" data-board="' + r.b[0] + '" aria-pressed="' + (r.b[0] === o.board) + '">' +
+    '<i class="sw" style="background:' + DP.PRODUCTS[r.b[0]].col + '"></i><div><b>' + r.b[1] + '</b><span>' + r.b[2] + (DP.PRODUCTS[r.b[0]].timber ? ', oiled' : '') + '</span></div>' +
+    '<div class="rng">' + money(r.p.low) + ' to ' + money(r.p.high) + '<small>' + money(r.p.total / (o.L * o.W)) + ' per m² approx.</small></div></button>').join('');
+  $('#compareSub').textContent = 'Your ' + o.L + ' x ' + o.W + ' m deck at the same height, steps and fascia, cheapest first. Tap a board to switch to it.';
+  try { history.replaceState(null, '', linkFor(o, false) + location.hash); } catch (e) { /* file:// or old browser */ }
 }
+$('#cmpList').addEventListener('click', e => {
+  const b = e.target.closest('[data-board]'); if (!b) return;
+  const r = document.querySelector('input[name="board"][value="' + b.dataset.board + '"]'); if (r) { r.checked = true; update(); }
+  $('#calculator').scrollIntoView({behavior: 'smooth', block: 'start'});
+});
+$('#shareBtn').addEventListener('click', async () => {
+  const url = linkFor(inputs(), false), btn = $('#shareBtn');
+  if (navigator.share) { try { await navigator.share({title: 'My deck price', text: 'My deck estimate: ' + $('#priceTxt').textContent, url: url}); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
+  try { await navigator.clipboard.writeText(url); btn.textContent = 'Link copied. Paste it anywhere to come back to this price.'; }
+  catch (e) { prompt('Copy this link to come back to this price:', url); }
+  setTimeout(() => { btn.textContent = 'Save or share this price'; }, 4000);
+});
 $('#calcForm').addEventListener('input', update);
 $('#calcForm').addEventListener('change', update);
 document.querySelectorAll('[data-step]').forEach(btn => btn.addEventListener('click', () => {
@@ -145,7 +191,7 @@ form.addEventListener('submit', async e => {
   const lead = {name: v('name'), phone: v('phone'), email: v('email'), suburb: v('suburb'), project: radio('project') || '', timing: radio('timing') || '',
     matters: all('matters'), visit: all('visit'), samples: F.samples.checked, notes: v('notes'), heard: v('heard'),
     estimate: {low: est.low, high: est.high, mid: est.mid, summary: est.summary, inputs: est.inputs, balustrade: est.balustrade},
-    page: location.href.split('#')[0], sent: new Date().toISOString()};
+    ref: leadRef, page: location.href.split('#')[0], sent: new Date().toISOString()};
   let toBoard = false, toEmail = false;
   try {
     const r = await fetch(S.supabaseUrl + '/rest/v1/web_leads', {method: 'POST', headers: sbHeaders({'Content-Type': 'application/json', Prefer: 'return=minimal'}), body: JSON.stringify({id: id, payload: lead, photos: photos})});
@@ -159,7 +205,8 @@ form.addEventListener('submit', async e => {
           Estimate: money(est.low) + ' to ' + money(est.high), Deck: est.summary,
           Project: lead.project, 'When to build': lead.timing, 'What matters most': lead.matters.join(', ') || '-', 'Best time for a visit': lead.visit.join(', ') || '-',
           'Bring samples': lead.samples ? 'Yes' : 'No', Photos: photos.length ? photos.length + ' photo(s), open the lead in your quote board to see them' : 'None',
-          Notes: lead.notes || '-', 'Heard about us': lead.heard || '-'})});
+          Notes: lead.notes || '-', 'Heard about us': lead.heard || '-',
+          'Came from': leadRef ? 'The price link you texted them. It joins their existing card in your quote board.' : 'Your website'})});
       const j = await r.json().catch(() => ({}));
       toEmail = r.ok && j.success !== false;
     } catch (ex) { console.warn('email', ex); }

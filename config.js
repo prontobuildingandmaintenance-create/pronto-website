@@ -3,7 +3,15 @@ window.SITE = {
   phone: '0434 723 591',
   instagram: 'prontobuilding',
   // Links to Instagram posts to show on the page, e.g. 'https://www.instagram.com/p/ABC123/'. Leave empty to show only the Follow button.
-  instagramPosts: [],
+  // Picked 13 Dec 2026: the most-liked and most-commented deck posts among the latest public posts.
+  instagramPosts: [
+    'https://www.instagram.com/p/DWYbBm5kePQ/',
+    'https://www.instagram.com/p/DRRuJS5Ef9X/',
+    'https://www.instagram.com/p/Df1yQ_xvpDJ/',
+    'https://www.instagram.com/p/Dfs11b1xiR0/',
+    'https://www.instagram.com/p/Dgw51c-ETff/',
+    'https://www.instagram.com/p/DgFMiEeGYbt/'
+  ],
 
   // Price range shown around the calculated price: 5% under to 10% over.
   rangeLow: 0.05,
