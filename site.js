@@ -108,7 +108,7 @@ function update(){
   $('#barPrice').textContent = money(low) + ' – ' + money(high) + ' + GST';
   $('#summaryTxt').textContent = summary;
   $('#warnTxt').innerHTML = o.stepN === 8 ? '<div class="warn">Priced for 7 steps. We\'ll measure the exact number on site.</div>' : '';
-  const inc = ['Supply and install (prices exclude GST)', 'Treated pine frame on concrete footings', b[1] + ' boards with a picture frame border'];
+  const inc = ['Supply and install (all prices + GST)', 'Treated pine frame on concrete footings', b[1] + ' boards with a picture frame border'];
   if (o.stepN) inc.push('Steps in matching boards');
   inc.push('Matching boards around the edge (fascia)');
   if (DP.PRODUCTS[o.board].timber) inc.push('Oiled finish, two coats');
