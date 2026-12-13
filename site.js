@@ -64,12 +64,22 @@ function inputs(){
   return {L: num('#L', 1, 30, 6), W: num('#W', 1, 20, 4), attached: radio('attached') === '1', board: radio('board'), height: +radio('height'),
     stepN: +$('#stepN').value, stepW: $('#stepW').value, fascia: FASCIA, demo: $('#demo').checked};
 }
-// price one set of choices: the deck, its middle price and the range shown
+// price one set of choices: the deck, its middle price and the range shown.
+// The deck itself is priced at one flat rate per m² for each board, worked out on a 5 x 4 m reference deck,
+// so every size gets the same rate (no extra boards or joins for odd lengths; that's sorted on site).
+// Steps, balustrade and demolition are added on top from the real deck.
+const REF = {L: 5, W: 4};
 function priceFor(o){
   const d = deck(o), g0 = DP.calc(d);
   if (o.height > 1000) d.balustrade = Math.round(g0.exposedLen / 100) / 10; // over 1 m needs a balustrade on the open sides
   const g = o.height > 1000 ? DP.calc(d) : g0;
-  const ex = Math.round(g.subEx); // all prices shown ex GST
+  const plain = Object.assign({}, o, {stepN: 0, demo: false});
+  const base = DP.calc(deck(plain));                                   // this deck with nothing added
+  const ref = DP.calc(deck(Object.assign({}, plain, REF)));            // 5 x 4 m reference, same board and height
+  const R = DP.rates, area = o.L * o.W, refArea = REF.L * REF.W;
+  const small = area < (+R.smallUnder || 20) ? (R.buildM2Small || R.buildM2) - R.buildM2 : 0; // small-deck labour rate
+  const flat = ref.subEx / refArea * area + small * area;             // the deck at the flat m² rate
+  const ex = Math.round(flat + (g.subEx - base.subEx));                // plus steps, balustrade and demo for this deck
   return {d: d, total: ex, low: Math.floor(ex * (1 - S.rangeLow) / 100) * 100, high: Math.ceil(ex * (1 + S.rangeHigh) / 100) * 100};
 }
 

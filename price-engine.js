@@ -535,5 +535,5 @@ function balRuns(d){
   const uniq = new Set(); runs.forEach(r => r.posts.forEach(p => uniq.add(Math.round(p[0] / 10) + ',' + Math.round(p[1] / 10))));
   return {runs: runs, total: runs.reduce((s, r) => s + r.len, 0), picked: !!picked, postCount: uniq.size};
 }
-window.DeckPrice = {PRODUCTS: PRODUCTS, calc: dzCalc};
+window.DeckPrice = {PRODUCTS: PRODUCTS, calc: dzCalc, rates: DEFAULT_RATES};
 })();
