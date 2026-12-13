@@ -83,6 +83,8 @@ footer{background:#14241d;color:#cfdad4;padding:30px 0 90px;font-size:15px}
 footer a{color:#fff}
 .mobilebar{display:none}
 .sharebtn{width:100%;margin-top:10px}
+.gst{font-size:.5em;font-weight:700;color:var(--sub);white-space:nowrap}
+.cmprow .gst{font-size:13px}
 .compare{margin-top:16px}
 .cmp{display:grid;gap:8px}
 .cmprow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;color:var(--ink);background:#fff;border:2px solid var(--line);border-radius:11px;padding:10px 14px;cursor:pointer}
@@ -160,17 +162,14 @@ footer a{color:#fff}
         <h3>4. Steps</h3>
         <div class="row2">
           <label class="f">Number of steps
-            <select id="stepN"><option value="0">No steps</option><option value="1">1 step</option><option value="2" selected>2 steps</option><option value="3">3 steps</option><option value="4">4 steps</option><option value="5">5 steps</option><option value="6">6 steps</option><option value="8">7 or more</option></select>
+            <select id="stepN"><option value="0" selected>No steps</option><option value="1">1 step</option><option value="2">2 steps</option><option value="3">3 steps</option><option value="4">4 steps</option><option value="5">5 steps</option><option value="6">6 steps</option><option value="8">7 or more</option></select>
           </label>
-          <label class="f">Step width
+          <label class="f" id="stepWBox" hidden>Step width
             <select id="stepW"><option value="1200">1.2 m</option><option value="1800" selected>1.8 m</option><option value="2400">2.4 m</option><option value="3600">3.6 m</option><option value="full">Full length of the deck</option></select>
           </label>
         </div>
 
-        <h3>5. Finish around the edge (fascia)</h3>
-        <div class="opts" id="fascias"></div>
-
-        <h3>6. Anything else?</h3>
+        <h3>5. Anything else?</h3>
         <label class="chk"><input type="checkbox" id="demo"> There's an old deck to pull out and take away first</label>
       </form>
 
@@ -301,7 +300,7 @@ footer a{color:#fff}
   <div class="wrap">
     <p><b style="color:#fff">Pronto Building</b><br>Decks built in Perth, Western Australia.</p>
     <p>Phone: <a id="callFoot" href="#"><span data-phone></span></a> · Instagram: <a id="igFoot" href="#" target="_blank" rel="noopener"><span data-ig></span></a></p>
-    <p style="font-size:13px">Prices shown are estimates only and include GST. Final prices are confirmed in a written quote after an onsite consultation.</p>
+    <p style="font-size:13px">Prices shown are estimates only and exclude GST. Final prices are confirmed in a written quote after an onsite consultation.</p>
   </div>
 </footer>
 
@@ -310,8 +309,8 @@ footer a{color:#fff}
   <a class="btn primary" href="#book">Book free consult</a>
 </div>
 
-<script src="price-engine.js?v=4"></script>
+<script src="price-engine.js?v=5"></script>
 <script src="config.js?v=3"></script>
-<script src="site.js?v=4"></script>
+<script src="site.js?v=5"></script>
 </body>
 </html>

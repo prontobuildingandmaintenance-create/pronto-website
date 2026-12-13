@@ -21,7 +21,10 @@ const BOARDS = [
   ['spotgum135rl', 'Spotted Gum', 'Light to mid brown hardwood'],
   ['blackbutt136rl', 'Blackbutt', 'Pale golden hardwood'],
   ['evaInfinity', 'Eva-Last Infinity', 'Composite, no oiling needed'],
-  ['modwoodNG', 'ModWood', 'Composite, natural grain look'],
+  ['evaPioneer', 'Eva-Last Pioneer', 'Composite, no oiling needed'],
+  ['msElevate', 'MoistureShield Elevate', 'Composite, no oiling needed'],
+  ['msMeridian', 'MoistureShield Meridian', 'Composite, wood-grain look'],
+  ['msVision', 'MoistureShield Vision', 'Premium composite, no oiling'],
   ['trexTranscend', 'Trex Transcend', 'Premium composite, no oiling']
 ];
 const HEIGHTS = [
@@ -30,11 +33,7 @@ const HEIGHTS = [
   [800, 'Raised', '600 mm to 1 m'],
   [1400, 'High', 'Over 1 m, includes a balustrade']
 ];
-const FASCIAS = [
-  ['edge', 'Matching boards', 'Square edge boards to match the deck'],
-  ['fasciaPine188', 'Painted pine', 'Primed pine fascia board'],
-  ['none', 'None', 'No fascia']
-];
+const FASCIA = 'edge'; // every deck gets square edge boards round the edge, to match; not asked
 const opt = (name, v, t, s, checked, extra) => '<label class="opt"><input type="radio" name="' + name + '" value="' + v + '"' + (checked ? ' checked' : '') + '><b>' + (extra || '') + t + '</b><span>' + s + '</span></label>';
 
 // price level of each board, worked out from the same engine on a 6 x 4 m deck
@@ -54,7 +53,6 @@ $('#boards').innerHTML = BOARDS.map((b, i) => {
   return opt('board', b[0], b[1], b[2] + '<br><b style="display:inline;color:#1e6b47">' + '$$$'.slice(0, lvl) + '</b><span style="display:inline;color:#c3ccc6">' + '$$$'.slice(lvl) + '</span>', i === 0, '<i class="sw" style="background:' + DP.PRODUCTS[b[0]].col + '"></i>');
 }).join('');
 $('#heights').innerHTML = HEIGHTS.map((h, i) => opt('height', h[0], h[1], h[2], i === 1)).join('');
-$('#fascias').innerHTML = FASCIAS.map((f, i) => opt('fascia', f[0], f[1], f[2], i === 0)).join('');
 
 /* ---------- live price ---------- */
 const money = n => '$' + Math.round(n).toLocaleString('en-AU');
@@ -64,14 +62,15 @@ let est = null;
 
 function inputs(){
   return {L: num('#L', 1, 30, 6), W: num('#W', 1, 20, 4), attached: radio('attached') === '1', board: radio('board'), height: +radio('height'),
-    stepN: +$('#stepN').value, stepW: $('#stepW').value, fascia: radio('fascia'), demo: $('#demo').checked};
+    stepN: +$('#stepN').value, stepW: $('#stepW').value, fascia: FASCIA, demo: $('#demo').checked};
 }
 // price one set of choices: the deck, its middle price and the range shown
 function priceFor(o){
   const d = deck(o), g0 = DP.calc(d);
   if (o.height > 1000) d.balustrade = Math.round(g0.exposedLen / 100) / 10; // over 1 m needs a balustrade on the open sides
   const g = o.height > 1000 ? DP.calc(d) : g0;
-  return {d: d, total: g.total, low: Math.floor(g.total * (1 - S.rangeLow) / 100) * 100, high: Math.ceil(g.total * (1 + S.rangeHigh) / 100) * 100};
+  const ex = Math.round(g.subEx); // all prices shown ex GST
+  return {d: d, total: ex, low: Math.floor(ex * (1 - S.rangeLow) / 100) * 100, high: Math.ceil(ex * (1 + S.rangeHigh) / 100) * 100};
 }
 
 /* ---------- links that open the calculator already set up ----------
@@ -86,42 +85,43 @@ try { if (leadRef) sessionStorage.setItem('pronto.ref', leadRef); else leadRef =
   const setSel = (id, v) => { if (v != null && Array.from($(id).options).some(x => x.value === v)) $(id).value = v; };
   if (Q.has('L')) setNum('#L', Q.get('L'), 1, 30);
   if (Q.has('W')) setNum('#W', Q.get('W'), 1, 20);
-  setRadio('board', Q.get('b')); setRadio('height', Q.get('h')); setRadio('fascia', Q.get('f') === 'boards' ? 'edge' : Q.get('f')); setRadio('attached', Q.get('a'));
+  setRadio('board', Q.get('b')); setRadio('height', Q.get('h')); setRadio('attached', Q.get('a'));
   setSel('#stepN', Q.get('s')); setSel('#stepW', Q.get('sw'));
   if (Q.get('d') === '1') $('#demo').checked = true;
   if (Q.get('r')) $('#welcome').hidden = false;
 })();
 function linkFor(o, withRef){
-  const p = new URLSearchParams({L: o.L, W: o.W, b: o.board, h: o.height, s: o.stepN, sw: o.stepW, f: o.fascia, a: o.attached ? 1 : 0, d: o.demo ? 1 : 0});
+  const p = new URLSearchParams({L: o.L, W: o.W, b: o.board, h: o.height, s: o.stepN, sw: o.stepW, a: o.attached ? 1 : 0, d: o.demo ? 1 : 0});
   if (withRef && leadRef) p.set('r', leadRef);
   return location.origin + location.pathname + '?' + p.toString();
 }
 
 function update(){
   const o = inputs(), P = priceFor(o), d = P.d, low = P.low, high = P.high, g = {total: P.total};
-  const b = BOARDS.find(x => x[0] === o.board), h = HEIGHTS.find(x => x[0] === o.height), f = FASCIAS.find(x => x[0] === o.fascia);
+  const b = BOARDS.find(x => x[0] === o.board), h = HEIGHTS.find(x => x[0] === o.height);
   const area = Math.round(o.L * o.W * 10) / 10;
-  const summary = o.L + ' x ' + o.W + ' m ' + b[1] + ' deck (' + area + ' m²), ' + h[1].toLowerCase() + ', ' + (o.stepN ? o.stepN + (o.stepN === 8 ? '+' : '') + ' step' + (o.stepN > 1 ? 's' : '') : 'no steps') + ', ' + (o.fascia === 'none' ? 'no fascia' : f[1].toLowerCase() + ' fascia') + (o.attached ? ', against the house' : ', freestanding') + (o.demo ? ', old deck removed' : '');
+  const summary = o.L + ' x ' + o.W + ' m ' + b[1] + ' deck (' + area + ' m²), ' + h[1].toLowerCase() + ', ' + (o.stepN ? o.stepN + (o.stepN === 8 ? '+' : '') + ' step' + (o.stepN > 1 ? 's' : '') : 'no steps') + (o.attached ? ', against the house' : ', freestanding') + (o.demo ? ', old deck removed' : '');
   est = {low: low, high: high, mid: g.total, summary: summary, inputs: o, balustrade: d.balustrade};
+  $('#stepWBox').hidden = !o.stepN;
   $('#areaTxt').textContent = 'That\'s ' + area + ' m².';
-  $('#priceTxt').textContent = money(low) + ' to ' + money(high);
-  $('#barPrice').textContent = money(low) + ' – ' + money(high);
+  $('#priceTxt').innerHTML = money(low) + ' to ' + money(high) + ' <small class="gst">+ GST</small>';
+  $('#barPrice').textContent = money(low) + ' – ' + money(high) + ' + GST';
   $('#summaryTxt').textContent = summary;
   $('#warnTxt').innerHTML = o.stepN === 8 ? '<div class="warn">Priced for 7 steps. We\'ll measure the exact number on site.</div>' : '';
-  const inc = ['Supply and install, including GST', 'Treated pine frame on concrete footings', b[1] + ' boards with a picture frame border'];
+  const inc = ['Supply and install (prices exclude GST)', 'Treated pine frame on concrete footings', b[1] + ' boards with a picture frame border'];
   if (o.stepN) inc.push('Steps in matching boards');
-  if (o.fascia !== 'none') inc.push(f[1] + ' fascia');
+  inc.push('Matching boards around the edge (fascia)');
   if (DP.PRODUCTS[o.board].timber) inc.push('Oiled finish, two coats');
   if (d.balustrade) inc.push('Balustrade on the open sides (' + d.balustrade + ' m)');
   if (o.demo) inc.push('Removing the old deck, with skip bin');
   $('#inclTxt').innerHTML = inc.map(t => '<li>' + t + '</li>').join('');
-  $('#estBox').innerHTML = 'Your estimate: ' + money(low) + ' to ' + money(high) + '<small>' + summary + '. This is sent with your request.</small>';
+  $('#estBox').innerHTML = 'Your estimate: ' + money(low) + ' to ' + money(high) + ' + GST<small>' + summary + '. This is sent with your request.</small>';
   // every board at the same size, cheapest first
   const rows = BOARDS.map(x => { const p = priceFor(Object.assign({}, o, {board: x[0]})); return {b: x, p: p}; }).sort((a, z) => a.p.total - z.p.total);
   $('#cmpList').innerHTML = rows.map(r => '<button type="button" class="cmprow' + (r.b[0] === o.board ? ' on' : '') + '" data-board="' + r.b[0] + '" aria-pressed="' + (r.b[0] === o.board) + '">' +
     '<i class="sw" style="background:' + DP.PRODUCTS[r.b[0]].col + '"></i><div><b>' + r.b[1] + '</b><span>' + r.b[2] + (DP.PRODUCTS[r.b[0]].timber ? ', oiled' : '') + '</span></div>' +
-    '<div class="rng">' + money(r.p.low) + ' to ' + money(r.p.high) + '<small>' + money(r.p.total / (o.L * o.W)) + ' per m² approx.</small></div></button>').join('');
-  $('#compareSub').textContent = 'Your ' + o.L + ' x ' + o.W + ' m deck at the same height, steps and fascia, cheapest first. Tap a board to switch to it.';
+    '<div class="rng">' + money(r.p.low) + ' to ' + money(r.p.high) + ' <span class="gst">+ GST</span><small>' + money(r.p.total / (o.L * o.W)) + ' per m² + GST approx.</small></div></button>').join('');
+  $('#compareSub').textContent = 'Your ' + o.L + ' x ' + o.W + ' m deck at the same height and steps, cheapest first. Tap a board to switch to it.';
   try { history.replaceState(null, '', linkFor(o, false) + location.hash); } catch (e) { /* file:// or old browser */ }
 }
 $('#cmpList').addEventListener('click', e => {
@@ -192,7 +192,7 @@ form.addEventListener('submit', async e => {
   sendBtn.textContent = 'Sending...';
   const lead = {name: v('name'), phone: v('phone'), email: v('email'), suburb: v('suburb'), project: radio('project') || '', timing: radio('timing') || '',
     matters: all('matters'), visit: all('visit'), samples: F.samples.checked, notes: v('notes'), heard: v('heard'),
-    estimate: {low: est.low, high: est.high, mid: est.mid, summary: est.summary, inputs: est.inputs, balustrade: est.balustrade},
+    estimate: {gst: 'ex', low: est.low, high: est.high, mid: est.mid, summary: est.summary, inputs: est.inputs, balustrade: est.balustrade},
     ref: leadRef, page: location.href.split('#')[0], sent: new Date().toISOString()};
   let toBoard = false, toEmail = false;
   try {
@@ -204,7 +204,7 @@ form.addEventListener('submit', async e => {
       const r = await fetch('https://api.web3forms.com/submit', {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'},
         body: JSON.stringify({access_key: S.web3formsKey, subject: 'New deck consultation request: ' + lead.name + ', ' + lead.suburb, from_name: 'Pronto website', replyto: lead.email, botcheck: '',
           Name: lead.name, Mobile: lead.phone, Email: lead.email, Suburb: lead.suburb,
-          Estimate: money(est.low) + ' to ' + money(est.high), Deck: est.summary,
+          Estimate: money(est.low) + ' to ' + money(est.high) + ' + GST', Deck: est.summary,
           Project: lead.project, 'When to build': lead.timing, 'What matters most': lead.matters.join(', ') || '-', 'Best time for a visit': lead.visit.join(', ') || '-',
           'Bring samples': lead.samples ? 'Yes' : 'No', Photos: photos.length ? photos.length + ' photo(s), open the lead in your quote board to see them' : 'None',
           Notes: lead.notes || '-', 'Heard about us': lead.heard || '-',
