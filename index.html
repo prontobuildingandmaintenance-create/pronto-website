@@ -47,6 +47,9 @@ label.f textarea{min-height:90px;resize:vertical}
 input:focus,select:focus,textarea:focus,.opt:focus-within{outline:3px solid rgba(30,107,71,.25);outline-offset:1px}
 .opts{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .opts.two{grid-template-columns:1fr 1fr}
+.opts.kinds{grid-template-columns:1fr 1fr!important;margin-bottom:10px}.kinds .opt{text-align:center;padding:14px 10px}.kinds .opt b{font-size:17px}
+.kinds .sws{display:flex;justify-content:center;gap:4px;margin-bottom:7px}.kinds .sws i{width:18px;height:18px;border-radius:4px}
+.opt[hidden]{display:none}
 .opt{position:relative;display:block;border:2px solid var(--line);border-radius:11px;padding:10px 12px;cursor:pointer;background:#fff}
 .opt input{position:absolute;opacity:0;pointer-events:none}
 .opt b{display:block;font-size:15px}
@@ -154,6 +157,7 @@ footer a{color:#fff}
         </div>
 
         <h3>2. Which boards?</h3>
+        <div class="opts two kinds" id="bkinds"></div>
         <div class="opts" id="boards"></div>
 
         <h3>3. How high off the ground?</h3>
@@ -311,6 +315,6 @@ footer a{color:#fff}
 
 <script src="price-engine.js?v=7"></script>
 <script src="config.js?v=3"></script>
-<script src="site.js?v=11"></script>
+<script src="site.js?v=12"></script>
 </body>
 </html>

@@ -52,6 +52,22 @@ $('#boards').innerHTML = BOARDS.map((b, i) => {
   const lvl = 1 + Math.round((ref[i] - lo) / (hi - lo) * 2);
   return opt('board', b[0], b[1], b[2] + '<br><b style="display:inline;color:#1e6b47">' + '$$$'.slice(0, lvl) + '</b><span style="display:inline;color:#c3ccc6">' + '$$$'.slice(lvl) + '</span>', i === 0, '<i class="sw" style="background:' + DP.PRODUCTS[b[0]].col + '"></i>');
 }).join('');
+/* Timber or Composite first, then only those boards show. Picking the other kind moves to its first board. */
+const kindOf = id => DP.PRODUCTS[id] && DP.PRODUCTS[id].timber ? 'timber' : 'composite';
+const KINDS = [['timber', 'Timber', 'Natural hardwood, oiled'], ['composite', 'Composite', 'Low maintenance, no oiling']];
+$('#bkinds').innerHTML = KINDS.map((k, i) => '<label class="opt"><input type="radio" name="bkind" value="' + k[0] + '"' + (i === 0 ? ' checked' : '') + '>' +
+  '<span class="sws">' + BOARDS.filter(b => kindOf(b[0]) === k[0]).slice(0, 4).map(b => '<i style="background:' + DP.PRODUCTS[b[0]].col + '"></i>').join('') + '</span>' +
+  '<b>' + k[1] + '</b><span>' + k[2] + '</span></label>').join('');
+document.querySelectorAll('#boards input[name="board"]').forEach(r => { r.closest('.opt').dataset.kind = kindOf(r.value); });
+function showKind(){ // match the Timber / Composite buttons to the board picked, and show only that kind's boards
+  const b = radio('board'), k = kindOf(b), kr = document.querySelector('input[name="bkind"][value="' + k + '"]');
+  if (kr) kr.checked = true;
+  document.querySelectorAll('#boards .opt').forEach(o => { o.hidden = o.dataset.kind !== k; });
+}
+$('#bkinds').addEventListener('change', e => {
+  const k = e.target.value; if (kindOf(radio('board')) === k) return;
+  const first = document.querySelector('#boards .opt[data-kind="' + k + '"] input'); if (first) first.checked = true;
+});
 $('#heights').innerHTML = HEIGHTS.map((h, i) => opt('height', h[0], h[1], h[2], i === 0)).join('');
 
 /* ---------- live price ---------- */
@@ -98,6 +114,7 @@ function linkFor(o, withRef){
 }
 
 function update(){
+  showKind();
   const o = inputs(), P = priceFor(o), d = P.d, low = P.low, high = P.high, g = {total: P.total};
   const b = BOARDS.find(x => x[0] === o.board), h = HEIGHTS.find(x => x[0] === o.height);
   const area = Math.round(o.L * o.W * 10) / 10;
