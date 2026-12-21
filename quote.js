@@ -37,6 +37,10 @@ function show(res){
   const cur = () => find(pickB, pickF) || O[0];
   const imgOf = o => o.img || (O.find(x => bOf(x) === bOf(o) && x.img) || {}).img || '';
   const label = o => o.name + (o.frameName ? ', ' + o.frameName + ' frame' : '');
+  // Timber or Composite first when the quote has both; older links don't say, so go by the board name
+  const kOf = o => (o.timber != null ? o.timber : !/eva|moisture|trex|composite|modwood|ekodeck|millboard|newtech|futurewood|clickdeck/i.test(o.name + ' ' + bOf(o))) ? 'timber' : 'composite';
+  const KINDS = [['timber', 'Timber', 'Natural hardwood, oiled'], ['composite', 'Composite', 'Low maintenance, no oiling']];
+  const twoKinds = !accepted && BD.some(b => kOf(b) === 'timber') && BD.some(b => kOf(b) === 'composite');
   const C = D.client, B = D.biz || {};
   document.title = 'Your deck quote' + (B.name ? ' | ' + B.name : '');
 
@@ -50,7 +54,7 @@ function show(res){
       (D.plan ? '<div class="card plan"><h2>Deck plan</h2>' + D.plan + '</div>' : '') +
       (B.terms ? '<div class="card"><h2>Terms</h2><div class="pre meta">' + esc(B.terms) + '</div></div>' : '') +
     '</div><div class="side">' +
-      '<div class="card"><h2>' + (accepted ? 'Your decking' : (BD.length > 1 ? 'Choose your decking' : 'Your decking')) + '</h2><div class="opts" id="opts"></div></div>' +
+      '<div class="card"><h2>' + (accepted ? 'Your decking' : (BD.length > 1 ? 'Choose your decking' : 'Your decking')) + '</h2>' + (twoKinds ? '<div class="opts kinds" id="kopts"></div>' : '') + '<div class="opts" id="opts"></div></div>' +
       (FR.length > 1 ? '<div class="card"><h2>' + (accepted ? 'Your framework' : 'Choose your framework') + '</h2>' + (accepted ? '' : '<p class="meta" style="margin:0 0 10px">The frame the boards sit on. Prices are for the whole deck in the boards you\'ve picked.</p>') + '<div class="opts" id="fopts"></div></div>' : '') +
       '<div class="card" id="xcard" hidden><h2>' + (accepted ? 'Extras' : 'Optional extras') + '</h2>' + (accepted ? '' : '<p class="meta" style="margin:0 0 10px">Not in the deck price. Tick any you\'d like added.</p>') + '<div class="opts" id="xopts"></div></div>' +
       '<div class="card"><h2>Price</h2><table><tbody id="price"></tbody></table></div>' +
@@ -63,7 +67,11 @@ function show(res){
     chosen = chosen.filter(k => X.some(e => e.key === k)); // an extra not offered with these boards drops off
     const p = priceOf(o), picked = xOf(o);
     // the boards, priced on the picked framework; the frameworks, priced in the picked boards
-    document.getElementById('opts').innerHTML = BD.map(b => { const x = find(bOf(b), pickF) || b, on = bOf(b) === pickB, img = imgOf(b);
+    const ko = document.getElementById('kopts'), pickK = kOf(find(pickB, pickF) || o);
+    if (ko) ko.innerHTML = KINDS.map(k => { const xs = BD.filter(b => kOf(b) === k[0]).map(b => find(bOf(b), pickF) || b), lo = Math.min.apply(null, xs.map(x => x.ex));
+      return '<label class="opt"><input type="radio" name="kind" value="' + k[0] + '"' + (pickK === k[0] ? ' checked' : '') + '><b>' + k[1] + '</b><small>' + k[2] + '</small><small>' +
+        (xs.length > 1 ? 'From ' : '') + cash(lo) + ' + GST</small></label>'; }).join('');
+    document.getElementById('opts').innerHTML = BD.filter(b => !ko || kOf(b) === pickK).map(b => { const x = find(bOf(b), pickF) || b, on = bOf(b) === pickB, img = imgOf(b);
       return '<label class="opt' + (accepted ? ' locked' : '') + '"><input type="radio" name="board" value="' + esc(bOf(b)) + '"' + (on ? ' checked' : '') + (accepted && !on ? ' disabled' : '') + '>' +
         (BD.length > 1 && img ? '<img class="th" src="' + esc(img) + '" alt="">' : '') + '<span class="nm">' + esc(x.name) + '<small>' + cash(priceOf(x).perM2) + ' per m² + GST</small></span><span class="pr">' + cash(x.ex) + '<small>+ GST' + ((x.extras || []).length ? ', deck only' : '') + '</small></span></label>'; }).join('');
     const fo = document.getElementById('fopts');
@@ -158,6 +166,9 @@ function show(res){
     });
   }
   document.getElementById('opts').addEventListener('change', e => { if (e.target.name === 'board' && !accepted) { pickB = e.target.value; paint(); } });
+  const ko = document.getElementById('kopts');
+  if (ko) ko.addEventListener('change', e => { if (e.target.name !== 'kind') return; const k = e.target.value;
+    if (kOf(cur()) !== k) { const b = BD.find(x => kOf(x) === k); if (b) pickB = bOf(b); } paint(); });
   const fo = document.getElementById('fopts'); if (fo) fo.addEventListener('change', e => { if (e.target.name === 'frame' && !accepted) { pickF = e.target.value; paint(); } });
   document.getElementById('xopts').addEventListener('change', e => { if (accepted || e.target.type !== 'checkbox') return; const k = e.target.value; chosen = chosen.filter(x => x !== k); if (e.target.checked) chosen.push(k); paint(); });
   paint();
