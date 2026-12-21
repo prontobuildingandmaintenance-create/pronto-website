@@ -59,6 +59,7 @@ const money = n => '$' + Math.round(n).toLocaleString('en-AU');
 const num = (id, min, max, def) => { const v = parseFloat($(id).value); return isFinite(v) ? Math.min(max, Math.max(min, v)) : def; };
 const radio = n => (document.querySelector('input[name="' + n + '"]:checked') || {}).value;
 let est = null;
+var noteHook = null; // set once the follow-up code below is ready
 
 function inputs(){
   return {L: num('#L', 1, 30, 6), W: num('#W', 1, 20, 4), attached: radio('attached') === '1', board: radio('board'), height: +radio('height'),
@@ -123,6 +124,7 @@ function update(){
     '<div class="rng">' + money(r.p.low) + ' to ' + money(r.p.high) + ' <span class="gst">+ GST</span><small>' + money(r.p.total / (o.L * o.W)) + ' per m² + GST approx.</small></div></button>').join('');
   $('#compareSub').textContent = 'Your ' + o.L + ' x ' + o.W + ' m deck at the same height and steps, cheapest first. Tap a board to switch to it.';
   try { history.replaceState(null, '', linkFor(o, false) + location.hash); } catch (e) { /* file:// or old browser */ }
+  if (noteHook) { clearTimeout(update.t); update.t = setTimeout(noteHook, 1200); } // once they stop typing, so 1 on the way to 12 isn't recorded
 }
 $('#cmpList').addEventListener('click', e => {
   const b = e.target.closest('[data-board]'); if (!b) return;
@@ -143,6 +145,56 @@ document.querySelectorAll('[data-step]').forEach(btn => btn.addEventListener('cl
   inp.value = Math.min(+inp.max, Math.max(+inp.min, Math.round(v * 10) / 10)); update();
 }));
 update();
+
+/* ---------- following up a price link ----------
+   Someone who opened the calculator from a price link Pronto sent (r=<lead id>) is already a lead. What they price,
+   and anything they type in the booking form, goes back to their card in the quote board even if they never press Book:
+   after they stop for a while, and when they leave the page. One email per visit. Links opened from the board with
+   &preview=1 ("See what they see") send nothing. */
+const tracking = !!leadRef && !Q.has('preview'), visitId = uuid(), looked = [], touched = {};
+let dirty = false, idleT = 0, emailed = false, booked = false, sends = 0;
+function noteLook(){
+  if (!tracking || !est) return;
+  const o = est.inputs, b = BOARDS.find(x => x[0] === o.board), key = est.summary;
+  const i = looked.findIndex(x => x.summary === key); if (i >= 0) looked.splice(i, 1);
+  looked.push({summary: key, board: b ? b[1] : o.board, low: est.low, high: est.high}); if (looked.length > 12) looked.shift();
+  if (looked.length > 1 || Object.keys(touched).length) changed();
+}
+function changed(){ if (!tracking || booked) return; dirty = true; clearTimeout(idleT); idleT = setTimeout(() => sendLook(false), 45000); }
+function formSoFar(){ // only what they actually filled in or changed, not the boxes that start ticked
+  const F = $('#leadForm').elements, v = n => F[n] && F[n].value ? String(F[n].value).trim() : '', all = n => Array.from(document.querySelectorAll('#leadForm input[name="' + n + '"]:checked')).map(x => x.value);
+  const out = {};
+  ['name', 'phone', 'email', 'suburb', 'notes', 'heard'].forEach(k => { if (touched[k] && v(k)) out[k] = v(k).slice(0, 2000); });
+  if (touched.project) out.project = radio('project') || ''; if (touched.timing) out.timing = radio('timing') || '';
+  if (touched.matters) out.matters = all('matters'); if (touched.visit) out.visit = all('visit'); if (touched.samples) out.samples = F.samples.checked;
+  return out;
+}
+function sendLook(leaving){
+  if (!tracking || booked || !dirty || !est || sends >= 20) return;
+  dirty = false; clearTimeout(idleT); sends++;
+  const form = formSoFar(), payload = {kind: 'calc', ref: leadRef, visit: visitId, sent: new Date().toISOString(), page: location.href.split('#')[0],
+    estimate: {gst: 'ex', low: est.low, high: est.high, mid: est.mid, summary: est.summary, inputs: est.inputs, balustrade: est.balustrade}, looked: looked.slice(), form: form};
+  try { fetch(S.supabaseUrl + '/rest/v1/web_leads', {method: 'POST', keepalive: true, headers: sbHeaders({'Content-Type': 'application/json', Prefer: 'return=minimal'}), body: JSON.stringify({id: uuid(), payload: payload, photos: []})}).catch(e => console.warn('calc', e)); } catch (e) { console.warn('calc', e); }
+  if (S.web3formsKey && !emailed) {
+    emailed = true;
+    const who = form.name || 'Your price link';
+    try { fetch('https://api.web3forms.com/submit', {method: 'POST', keepalive: true, headers: {'Content-Type': 'application/json', Accept: 'application/json'},
+      body: JSON.stringify({access_key: S.web3formsKey, subject: 'Price calculator used: ' + who + ', ' + money(est.low) + ' to ' + money(est.high) + ' + GST', from_name: 'Pronto website', botcheck: '',
+        'What happened': 'Someone you sent a price link to has been on the calculator but hasn\'t booked yet. It\'s on their card in your quote board.',
+        'Last priced': est.summary + ': ' + money(est.low) + ' to ' + money(est.high) + ' + GST',
+        'Also looked at': looked.slice(0, -1).reverse().map(x => x.summary + ' (' + money(x.low) + ' to ' + money(x.high) + ')').join('; ') || '-',
+        'Their notes so far': form.notes || '-', 'When to build': form.timing || '-', 'What matters most': (form.matters || []).join(', ') || '-',
+        Name: form.name || '-', Mobile: form.phone || '-', Email: form.email || '-', Suburb: form.suburb || '-'})}).catch(e => console.warn('calc email', e)); } catch (e) { console.warn('calc email', e); }
+  }
+}
+if (tracking) {
+  const lf = $('#leadForm');
+  ['input', 'change'].forEach(ev => lf.addEventListener(ev, e => { const n = e.target && e.target.name; if (n && n !== 'website' && n !== 'photos') { touched[n] = 1; changed(); } }));
+  noteHook = noteLook; noteLook();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') sendLook(true); });
+  window.addEventListener('pagehide', () => sendLook(true));
+  changed(); // opening the link counts: send what they first see if they stay a while
+}
 
 /* ---------- photos ---------- */
 const photoInput = $('#photos');
@@ -217,6 +269,7 @@ form.addEventListener('submit', async e => {
   else { sendBtn.disabled = false; sendBtn.textContent = 'Book my free consultation'; fail('Sorry, that didn\'t send. Please try again, or call us on <a href="' + telHref + '">' + S.phone + '</a>.'); }
 });
 function done(){
+  booked = true; clearTimeout(idleT); // the booking itself carries everything
   $('#formArea').hidden = true; $('#doneArea').hidden = false;
   $('#book').scrollIntoView({behavior: 'smooth', block: 'start'});
 }
