@@ -53,7 +53,7 @@ const FASCIAS = [['none','No fascia'],['edge','Square edge boards to match the d
 // Hyne T3 Green+ MGP10 deck joist table, maximum span in mm at 450 centres: [single span, continuous span]
 const JOIST_SPANS = {'90x35':[900,1500], '90x45':[1400,1800], '140x45':[2600,3000], '190x45':[3600,4100]};
 const DEFAULT_RULES = {joistSpacing:400, joistSize:'90x45', bearerSize:'90x45', postSpacing:1200, bearerInset:150, waste:5, wasteLm:10, concreteBags:2, rise:175, going:290, oilCover:12, coats:2, cleanCover:80, screwsM2:30, bearerPly:2, breakEvery:5400, wallFix:850, maxOverhang:450, balPost:1500};
-const DEFAULT_RATES = {markup:0, smallUnder:20, buildM2Small:200, buildM2:180, frameLm:0, fasciaLm:0, stepLm:180, balustradeLm:380, redeckM2:90, redeckDemoM2:20, demoM2:45, skipBin:450, oilM2:25,
+const DEFAULT_RATES = {markup:0, smallUnder:20, buildM2Small:200, buildM2:200, frameLm:0, fasciaLm:0, stepLm:180, balustradeLm:380, redeckM2:90, redeckDemoM2:20, demoM2:45, skipBin:450, oilM2:25,
   washM2:8, sandM2:30, sandHeavyM2:42, consumM2:4, punchM2:6, rescrewM2:25, boardLm:30, stepResto:50, railLm:25, costHour:79};
 const RULE_TEXT = {joistSpacing:'Joist spacing (mm)', joistSize:'Joist size', bearerSize:'Bearer size', postSpacing:'Footing spacing along a bearer (mm)', bearerInset:'Joist overhang past the end bearer (mm)',
   waste:'Waste on boards sold by length (%)', wasteLm:'Waste on random length boards (%)', concreteBags:'Concrete bags per footing', rise:'Step rise (mm)', going:'Step going (mm)', oilCover:'Oil coverage (m² per litre per coat)', coats:'Coats of oil',
