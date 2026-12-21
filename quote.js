@@ -25,11 +25,18 @@ else rpc('get_shared_quote', {q: id}).then(res => {
 
 function show(res){
   const D = res.data, O = D.options || [], g = +D.gst || 0.1, accepted = res.choice && res.accepted_at;
-  let pick = accepted ? res.choice.option : (O[0] && O[0].id), chosen = accepted ? (res.choice.extras || []).slice() : [];
+  // an option is one board on one framework ("board|framework"); older quotes have boards only
+  const bOf = o => o.board || o.id, fOf = o => o.frame || '';
+  const BD = O.filter((o, i) => O.findIndex(x => bOf(x) === bOf(o)) === i), FR = O.filter((o, i) => fOf(o) && O.findIndex(x => fOf(x) === fOf(o)) === i);
+  const start = accepted ? (O.find(o => o.id === res.choice.option) || O[0]) : O[0];
+  let pickB = start && bOf(start), pickF = start ? fOf(start) : '', chosen = accepted ? (res.choice.extras || []).slice() : [];
   const xOf = o => (o.extras || []).filter(e => chosen.indexOf(e.key) >= 0);
   const priceOf = o => { const ex = o.ex + xOf(o).reduce((s, e) => s + e.ex, 0), inc = Math.round(ex * (1 + g)), dep = Math.round(ex * (D.deposit || 0.5)), depInc = Math.round(dep * (1 + g));
     return {ex: ex, inc: inc, gst: inc - ex, dep: dep, depInc: depInc, bal: ex - dep, balInc: inc - depInc, perM2: o.area > 0 ? Math.round(o.ex / o.area) : 0}; };
-  const cur = () => O.find(o => o.id === pick) || O[0];
+  const find = (b, f) => O.find(o => bOf(o) === b && fOf(o) === f);
+  const cur = () => find(pickB, pickF) || O[0];
+  const imgOf = o => o.img || (O.find(x => bOf(x) === bOf(o) && x.img) || {}).img || '';
+  const label = o => o.name + (o.frameName ? ', ' + o.frameName + ' frame' : '');
   const C = D.client, B = D.biz || {};
   document.title = 'Your deck quote' + (B.name ? ' | ' + B.name : '');
 
@@ -38,15 +45,13 @@ function show(res){
     '<p class="sub">' + (C && C.suburb ? esc(C.suburb) + ' · ' : '') + 'Prepared ' + esc(day(D.created)) + (accepted ? '' : ' · Valid until ' + esc(day(res.expires_at))) + '</p>' +
     '<div class="grid"><div>' +
       '<div class="card"><div class="picwrap"><img class="pic" id="pic" alt="3D view of your deck"><img class="pic pic2" id="pic2" alt="" aria-hidden="true"></div>' +
-        '<p class="meta" style="margin:8px 0 0"><b id="picName"></b>' + (O.length > 1 && !accepted ? ' Pick another board to see your deck in that colour.' : '') + ' Artist\'s impression. Colours and finishes are a guide only.</p></div>' +
+        '<p class="meta" style="margin:8px 0 0"><b id="picName"></b>' + (BD.length > 1 && !accepted ? ' Pick another board to see your deck in that colour.' : '') + ' Artist\'s impression. Colours and finishes are a guide only.</p></div>' +
       '<div class="card"><h2>Project overview</h2><p class="pre" id="text"></p></div>' +
       (D.plan ? '<div class="card plan"><h2>Deck plan</h2>' + D.plan + '</div>' : '') +
       (B.terms ? '<div class="card"><h2>Terms</h2><div class="pre meta">' + esc(B.terms) + '</div></div>' : '') +
     '</div><div class="side">' +
-      '<div class="card"><h2>' + (accepted ? 'Your decking' : (O.length > 1 ? 'Choose your decking' : 'Your decking')) + '</h2><div class="opts" id="opts">' +
-        O.map(o => { const p = priceOf(o); return '<label class="opt' + (accepted ? ' locked' : '') + '"><input type="radio" name="board" value="' + esc(o.id) + '"' + (o.id === pick ? ' checked' : '') + (accepted && o.id !== pick ? ' disabled' : '') + '>' +
-          (O.length > 1 && o.img ? '<img class="th" src="' + esc(o.img) + '" alt="">' : '') + '<span class="nm">' + esc(o.name) + '<small>' + cash(p.perM2) + ' per m² + GST</small></span><span class="pr">' + cash(o.ex) + '<small>+ GST' + ((o.extras || []).length ? ', deck only' : '') + '</small></span></label>'; }).join('') +
-      '</div></div>' +
+      '<div class="card"><h2>' + (accepted ? 'Your decking' : (BD.length > 1 ? 'Choose your decking' : 'Your decking')) + '</h2><div class="opts" id="opts"></div></div>' +
+      (FR.length > 1 ? '<div class="card"><h2>' + (accepted ? 'Your framework' : 'Choose your framework') + '</h2>' + (accepted ? '' : '<p class="meta" style="margin:0 0 10px">The frame the boards sit on. Prices are for the whole deck in the boards you\'ve picked.</p>') + '<div class="opts" id="fopts"></div></div>' : '') +
       '<div class="card" id="xcard" hidden><h2>' + (accepted ? 'Extras' : 'Optional extras') + '</h2>' + (accepted ? '' : '<p class="meta" style="margin:0 0 10px">Not in the deck price. Tick any you\'d like added.</p>') + '<div class="opts" id="xopts"></div></div>' +
       '<div class="card"><h2>Price</h2><table><tbody id="price"></tbody></table></div>' +
       '<div class="card noprint" id="acceptBox"></div>' +
@@ -57,14 +62,22 @@ function show(res){
     const o = cur(), X = o.extras || [];
     chosen = chosen.filter(k => X.some(e => e.key === k)); // an extra not offered with these boards drops off
     const p = priceOf(o), picked = xOf(o);
+    // the boards, priced on the picked framework; the frameworks, priced in the picked boards
+    document.getElementById('opts').innerHTML = BD.map(b => { const x = find(bOf(b), pickF) || b, on = bOf(b) === pickB, img = imgOf(b);
+      return '<label class="opt' + (accepted ? ' locked' : '') + '"><input type="radio" name="board" value="' + esc(bOf(b)) + '"' + (on ? ' checked' : '') + (accepted && !on ? ' disabled' : '') + '>' +
+        (BD.length > 1 && img ? '<img class="th" src="' + esc(img) + '" alt="">' : '') + '<span class="nm">' + esc(x.name) + '<small>' + cash(priceOf(x).perM2) + ' per m² + GST</small></span><span class="pr">' + cash(x.ex) + '<small>+ GST' + ((x.extras || []).length ? ', deck only' : '') + '</small></span></label>'; }).join('');
+    const fo = document.getElementById('fopts');
+    if (fo) fo.innerHTML = FR.map(f => { const x = find(pickB, fOf(f)) || f, on = fOf(f) === pickF;
+      return '<label class="opt' + (accepted ? ' locked' : '') + '"><input type="radio" name="frame" value="' + esc(fOf(f)) + '"' + (on ? ' checked' : '') + (accepted && !on ? ' disabled' : '') + '>' +
+        '<span class="nm">' + esc(x.frameName || '') + '<small>' + esc(x.frameWhy || '') + '</small></span><span class="pr">' + cash(x.ex) + '<small>+ GST</small></span></label>'; }).join('');
     // cross-fade to the picked board's picture: the new one fades in on top, then becomes the base
-    const pic = document.getElementById('pic'), top = document.getElementById('pic2');
-    document.getElementById('picName').textContent = O.length > 1 ? 'Shown in ' + o.name + '.' : '';
-    if (!pic.getAttribute('src')) pic.src = o.img || '';
-    else if (pic.getAttribute('src') !== (o.img || '')) {
-      top.style.transition = 'none'; top.style.opacity = 0; top.src = o.img || '';
+    const pic = document.getElementById('pic'), top = document.getElementById('pic2'), src = imgOf(o);
+    document.getElementById('picName').textContent = BD.length > 1 ? 'Shown in ' + o.name + '.' : '';
+    if (!pic.getAttribute('src')) pic.src = src;
+    else if (pic.getAttribute('src') !== src) {
+      top.style.transition = 'none'; top.style.opacity = 0; top.src = src;
       requestAnimationFrame(() => { top.style.transition = ''; top.style.opacity = 1; });
-      clearTimeout(top._t); top._t = setTimeout(() => { pic.src = o.img || ''; top.style.transition = 'none'; top.style.opacity = 0; }, 380);
+      clearTimeout(top._t); top._t = setTimeout(() => { pic.src = src; top.style.transition = 'none'; top.style.opacity = 0; }, 380);
     }
     document.getElementById('text').textContent = (o.text || '') + (picked.length ? '\n\nAdded: ' + picked.map(e => e.name).join(', ') + '.' : '');
     const xc = document.getElementById('xcard'), shown = accepted ? picked : X;
@@ -72,12 +85,12 @@ function show(res){
     document.getElementById('xopts').innerHTML = shown.map(e => '<label class="opt' + (accepted ? ' locked' : '') + '"><input type="checkbox" value="' + esc(e.key) + '"' + (chosen.indexOf(e.key) >= 0 ? ' checked' : '') + (accepted ? ' disabled' : '') + '>' +
       '<span class="nm">' + esc(e.name) + '</span><span class="pr">+ ' + cash(e.ex) + '<small>+ GST</small></span></label>').join('');
     document.getElementById('price').innerHTML =
-      (picked.length ? '<tr><td>Deck in ' + esc(o.name) + '</td><td>' + cash(o.ex) + '</td></tr>' + picked.map(e => '<tr><td>' + esc(e.name) + '</td><td>' + cash(e.ex) + '</td></tr>').join('') : '') +
+      (picked.length ? '<tr><td>Deck in ' + esc(label(o)) + '</td><td>' + cash(o.ex) + '</td></tr>' + picked.map(e => '<tr><td>' + esc(e.name) + '</td><td>' + cash(e.ex) + '</td></tr>').join('') : '') +
       '<tr class="total"><td>Price</td><td>' + cash(p.ex) + '<br><span class="meta">+ GST</span></td></tr>' +
       (p.perM2 && !picked.length ? '<tr><td>Price per m² <span class="meta">(' + o.area + ' m²)</span></td><td>' + cash(p.perM2) + '<br><span class="meta">+ GST</span></td></tr>' : '') +
       '<tr><td>Deposit to secure your start date (' + Math.round((D.deposit || 0.5) * 100) + '%)</td><td>' + cash(p.dep) + '<br><span class="meta">+ GST</span></td></tr>' +
       '<tr><td>Balance on completion</td><td>' + cash(p.bal) + '<br><span class="meta">+ GST</span></td></tr>';
-    if (!accepted) { const b = document.getElementById('acceptBtn'); if (b) b.textContent = 'Accept: ' + o.name + ', ' + cash(p.ex) + ' + GST'; }
+    if (!accepted) { const b = document.getElementById('acceptBtn'); if (b) b.textContent = 'Accept: ' + label(o) + ', ' + cash(p.ex) + ' + GST'; }
   };
 
   const box = document.getElementById('acceptBox');
@@ -116,10 +129,10 @@ function show(res){
   };
   if (accepted) {
     const o = cur(), p = priceOf(o);
-    box.innerHTML = '<div class="ok"><b>Quote accepted on ' + esc(day(res.accepted_at)) + '.</b><br>' + esc(o.name) + (xOf(o).length ? ' with ' + esc(xOf(o).map(e => e.name).join(', ')) : '') + ', ' + cash(p.ex) + ' + GST. Thank you! We\'ll be in touch to lock in your start date.</div>' + paidPart();
+    box.innerHTML = '<div class="ok"><b>Quote accepted on ' + esc(day(res.accepted_at)) + '.</b><br>' + esc(label(o)) + (xOf(o).length ? ' with ' + esc(xOf(o).map(e => e.name).join(', ')) : '') + ', ' + cash(p.ex) + ' + GST. Thank you! We\'ll be in touch to lock in your start date.</div>' + paidPart();
     wirePay();
   } else {
-    box.innerHTML = '<h2>Happy with it?</h2><p class="meta" style="margin:0">Pick your boards above, then accept below.' + (B.bank ? ' You can then pay the ' + Math.round((D.deposit || 0.5) * 100) + '% deposit by bank transfer straight away to lock in your start date.' : ' We\'ll be in touch to confirm your start date and send the deposit invoice.') + '</p>' +
+    box.innerHTML = '<h2>Happy with it?</h2><p class="meta" style="margin:0">Pick your ' + (FR.length > 1 ? 'boards and framework' : 'boards') + ' above, then accept below.' + (B.bank ? ' You can then pay the ' + Math.round((D.deposit || 0.5) * 100) + '% deposit by bank transfer straight away to lock in your start date.' : ' We\'ll be in touch to confirm your start date and send the deposit invoice.') + '</p>' +
       '<label class="f">Your full name<input type="text" id="who" autocomplete="name" maxlength="120"></label>' +
       '<label class="chk"><input type="checkbox" id="agree"><span>I accept this quote' + (B.terms ? ' and the terms' : '') + '.</span></label>' +
       '<button type="button" class="btn primary big" id="acceptBtn" disabled>Accept</button><p class="err" id="err" hidden></p>' +
@@ -137,14 +150,15 @@ function show(res){
       if (S.web3formsKey) { // let the builder know straight away
         fetch('https://api.web3forms.com/submit', {method: 'POST', headers: {'Content-Type': 'application/json', Accept: 'application/json'},
           body: JSON.stringify({access_key: S.web3formsKey, subject: 'Quote accepted: ' + name + (C && C.suburb ? ', ' + C.suburb : '') + ', ' + cash(p.ex) + ' + GST', from_name: 'Pronto website', botcheck: '',
-            'Accepted by': name, Client: (C && C.name) || '-', Suburb: (C && C.suburb) || '-', Deck: D.title || '-', Boards: o.name, Extras: picked.length ? picked.map(e => e.name + ' (' + cash(e.ex) + ' + GST)').join(', ') : 'None',
+            'Accepted by': name, Client: (C && C.name) || '-', Suburb: (C && C.suburb) || '-', Deck: D.title || '-', Boards: o.name, Framework: o.frameName || '-', Extras: picked.length ? picked.map(e => e.name + ' (' + cash(e.ex) + ' + GST)').join(', ') : 'None',
             Price: cash(p.ex) + ' + GST', Deposit: cash(p.dep) + ' + GST', Note: 'The quote board picks this up on its next sync and updates the lead.'})}).catch(e => console.warn(e));
       }
       res.choice = {option: o.id, name: name, extras: picked.map(e => e.key)}; res.accepted_at = new Date().toISOString();
       show(res); window.scrollTo({top: 0, behavior: 'smooth'});
     });
   }
-  document.getElementById('opts').addEventListener('change', e => { if (e.target.name === 'board' && !accepted) { pick = e.target.value; paint(); } });
+  document.getElementById('opts').addEventListener('change', e => { if (e.target.name === 'board' && !accepted) { pickB = e.target.value; paint(); } });
+  const fo = document.getElementById('fopts'); if (fo) fo.addEventListener('change', e => { if (e.target.name === 'frame' && !accepted) { pickF = e.target.value; paint(); } });
   document.getElementById('xopts').addEventListener('change', e => { if (accepted || e.target.type !== 'checkbox') return; const k = e.target.value; chosen = chosen.filter(x => x !== k); if (e.target.checked) chosen.push(k); paint(); });
   paint();
 }
