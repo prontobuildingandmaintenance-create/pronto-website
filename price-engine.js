@@ -15,7 +15,7 @@ const PRODUCTS = {
   msMeridian:    {cat:'board', name:'MoistureShield Meridian 140 x 25, 5.48m', w:140, t:25, len:5.48, price:164.99, gap:6, fix:'camoClips', per:1, col:'#76695c'},
   msVision:      {cat:'board', name:'MoistureShield Vision 140 x 25, 5.48m', w:140, t:25, len:5.48, price:199.99, gap:6, fix:'camoClips', per:1, col:'#6d5a4b'},
   msElevate:     {cat:'board', name:'MoistureShield Elevate 140 x 25, 6.10m', w:140, t:25, len:6.1, price:125.99, gap:6, fix:'camoClips', per:1, col:'#8b8378'},
-  evaInfinity:   {cat:'board', name:'Eva-Last Infinity IS 135 x 25, 5.4m', w:135, t:25, len:5.4, price:88.79, gap:6, fix:'camoClips', per:1, col:'#7f7a74'},
+  evaInfinity:   {cat:'board', name:'Eva-Last Infinity IS 135 x 25, 5.4m', w:135, t:25, len:5.4, price:88.79, gap:6, rip:61, fix:'camoClips', per:1, col:'#7f7a74'},
   evaPioneer:    {cat:'board', name:'Eva-Last Pioneer 145 x 21, 5.45m', w:145, t:21, len:5.45, price:209.99, gap:6, fix:'camoClips', per:1, col:'#9b7653'},
   evaApex:       {cat:'board', name:'Eva-Last Apex Plus 190 x 24, 5.45m', w:190, t:24, len:5.45, price:248.99, gap:6, fix:'camoClips', per:1, col:'#8c7a66'},
   everdeck:      {cat:'board', name:'Everdeck 137 x 23, 5.4m', w:137, t:23, len:5.4, price:126.99, gap:6, fix:'camoClips', per:1, col:'#7a6450'},
@@ -115,6 +115,52 @@ function erodedCut(P, horiz, c, r){
   rings(P).forEach(Q => Q.forEach(p => { const a = horiz ? p[1] : p[0]; if (a > c - r && a < c + r) at.push(a - 0.5, a + 0.5); }));
   at.forEach(y => { S = andSegs(S, cutAt(P, horiz, y)); });
   return S.map(s => [s[0] + r, s[1] - r]).filter(s => s[1] - s[0] > 1);
+}
+function insetPoly(P, r){ // the outline moved in by r all round, mitred at the corners
+  const n = P.length, nrm = i => { const p = P[i], q = P[(i + 1) % n], L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, v = [-(q[1] - p[1]) / L, (q[0] - p[0]) / L];
+    return inside(P, (p[0] + q[0]) / 2 + v[0] * 10, (p[1] + q[1]) / 2 + v[1] * 10) ? v : [-v[0], -v[1]]; };
+  return P.map((p, i) => { const a = nrm((i - 1 + n) % n), b = nrm(i), m = r / Math.max(0.2, 1 + a[0] * b[0] + a[1] * b[1]); return [p[0] + m * (a[0] + b[0]), p[1] + m * (a[1] + b[1])]; });
+}
+function joinSegs(S){ // pieces along one line, with overlapping ones made into one
+  const out = []; S.slice().sort((a, b) => a[0] - b[0]).forEach(s => { const l = out[out.length - 1]; if (l && s[0] <= l[1] + 1) l[1] = Math.max(l[1], s[1]); else out.push([s[0], s[1]]); });
+  return out;
+}
+/* Fitting whole boards across the deck. The gaps never go under the board's normal gap. They open up by as much as 1mm on their own
+   when that lets whole boards fill the deck, and further when the design says so (fitWide). Otherwise the last board is ripped to fit.
+   A strip thinner than 50mm (or the board maker's own limit) is flagged, with the moves that would get rid of it. P is in working space, rows run along x. */
+const RIP_MIN = 50, GAP_MAX = {timber: 8, clip: 10};
+function boardFit(d, P, bb, bp){
+  const g0 = bp.gap, w = bp.w, min = Math.max(RIP_MIN, bp.rip || 0), max = bp.timber ? GAP_MAX.timber : GAP_MAX.clip, n = P.length, fr = !!d.frame, r1 = x => Math.round(x * 10) / 10;
+  const flats = [];
+  P.forEach((p, i) => { const q = P[(i + 1) % n]; if (Math.abs(p[1] - q[1]) >= 1 || Math.abs(p[0] - q[0]) < 100) return;
+    const f = flats.find(x => Math.abs(x.y - p[1]) < 1), house = d.house.indexOf(i) >= 0;
+    if (f) { f.sides.push(i + 1); f.house = f.house || house; } else flats.push({y: p[1], sides: [i + 1], house: house, below: inside(P, (p[0] + q[0]) / 2, p[1] + 2)}); });
+  const first = flats.find(f => Math.abs(f.y - bb.y0) < 1), end = flats.find(f => Math.abs(f.y - bb.y1) < 1);
+  const out = {gap: g0, std: g0, min: min, max: max, rip: 0, wide: 0, issues: [], opened: false};
+  if (first && end) {
+    const D = bb.h - (fr ? 2 * w : 0), e = fr ? 1 : -1, k = Math.floor((D - e * g0) / (w + g0) + 1e-6), gaps = k + e;
+    if (k > 0 && gaps > 0) {
+      const need = (D - k * w) / gaps, rip = D - k * w - gaps * g0 - g0; // what is left for one more board after its own gap
+      if (need <= g0 + 1 + 1e-6 || (rip < 3 && need <= max)) out.gap = need;
+      else if (rip < min) { if (need <= max) out.wide = need; if (d.fitWide && need <= max) { out.gap = need; out.opened = true; } }
+    }
+  }
+  const g = out.gap, cv = w + g, fw = fr ? cv : 0;
+  flats.forEach(f => {
+    if (f === first) return;
+    const y = f.y + (f.below ? fw : -fw), k = Math.floor((y - bb.y0 - fw) / cv + 1e-9), a = bb.y0 + fw + k * cv, isEnd = f === end;
+    if (k < 0 || y - a >= w) return; // the edge lands in a gap
+    const s = f.below ? a + w - y : y - a; if (s < 3 || s > w - 1) return;
+    if (isEnd) out.rip = s;
+    if (s >= min) return;
+    const by = f.below ? [-Math.floor(y - a), Math.floor(s + g)] : [-Math.floor(s + g), Math.ceil(w - s)];
+    const mv = !f.house ? {at: f.y, sides: f.sides, sg: 1} : first && !first.house ? {at: bb.y0, sides: first.sides, sg: -1} : null;
+    const name = 'side' + (f.sides.length > 1 ? 's ' : ' ') + f.sides.join(' and ');
+    out.issues.push({end: isEnd, w: s, name: name, house: f.house, moves: mv ? by.filter(x => x && bb.h + x > 600).sort((p, q) => Math.abs(p) - Math.abs(q)).map(x => ({at: mv.at, by: x * mv.sg, deeper: x, sides: mv.sides})) : [],
+      text: 'Thin strip: the board along ' + name + ' would be ripped to ' + Math.round(s) + 'mm, under the ' + min + 'mm minimum' + (bp.rip > RIP_MIN ? ' the board maker sets' : '') + '. Fix it under the Boards drawing.'});
+  });
+  out.gapTxt = r1(g);
+  return out;
 }
 /* cut-outs in the deck (a pool, a spa, a tree): rectangles in plan, x and y on the same page as the deck corners */
 function holeRing(h){ return [[h.x, h.y], [h.x + h.w, h.y], [h.x + h.w, h.y + h.h], [h.x, h.y + h.h]]; }
@@ -238,7 +284,7 @@ function dzCalc(d){
   const HO = holesOf(d); P.holes = HO.map(h => holeRing(h).map(toP));
   const HE = P.holes.map(r => r.map((p, i) => { const q = r[(i + 1) % r.length]; return {a: p, b: q, len: Math.hypot(q[0] - p[0], q[1] - p[1]), cut: 1}; })).flat(), holePerim = HE.reduce((s, e) => s + e.len, 0);
   const bp = prod(d.board) || prod('merbau140rl'), byLm = bp.unit === 'lm';
-  const gap = bp.gap, cover = bp.w + gap;
+  const BF = boardFit(d, P, bb, bp), gap = BF.gap, cover = bp.w + gap;
   const edges = P.map((p, i) => { const q = P[(i + 1) % n]; return {i: i, a: p, b: q, len: Math.hypot(q[0] - p[0], q[1] - p[1]), house: d.house.indexOf(i) >= 0}; });
   const perim = edges.reduce((s, e) => s + e.len, 0), exposed = edges.filter(e => !e.house), exposedLen = exposed.reduce((s, e) => s + e.len, 0);
   const holeArea = HO.reduce((s, h) => s + h.w * h.h, 0) / 1e6, area = Math.abs(polyArea(P)) / 1e6 - holeArea, framePerim = perim + holePerim;
@@ -246,16 +292,26 @@ function dzCalc(d){
   (d.holes || []).forEach(h => { if (HO.indexOf(h) < 0) warn.push((h.name || 'A cut-out') + ' doesn\x27t fit inside the deck' + ((d.holes || []).some(o => o !== h && HO.indexOf(o) >= 0 && h.x < o.x + o.w && h.x + h.w > o.x && h.y < o.y + o.h && h.y + h.h > o.y) ? ' or overlaps another cut-out' : '') + ', so it\x27s left out. Move it or make it smaller.'); });
   // board rows run along x (in working space)
   const fw = d.frame ? cover : 0, rows = [];
-  for (let i = 0; bb.y0 + i * cover < bb.y1; i++) {
-    const c = bb.y0 + (i + 0.5) * cover;
-    const segs = fw ? erodedCut(P, true, c, fw) : cutAt(P, true, Math.min(c, bb.y1 - 1));
-    if (segs.length) rows.push({c: c, segs: segs});
+  // where the edge of the field changes: each row is looked at in strips between these, so a board that only partly fits is still there, cut to suit
+  const flatYs = []; rings(P).forEach(Q => Q.forEach((p, i) => { const q = Q[(i + 1) % Q.length]; if (Math.abs(p[1] - q[1]) < 1) flatYs.push(p[1] - fw, p[1] + fw); }));
+  // angled and curved sides: cut on the true inside line of the picture frame, so each board reaches its long point
+  const sloped = P.some((p, i) => { const q = P[(i + 1) % n]; return Math.abs(p[0] - q[0]) >= 1 && Math.abs(p[1] - q[1]) >= 1; }), field = sloped ? insetPoly(P, fw) : null;
+  if (field) field.holes = HO.map(h => holeRing({x: h.x - fw, y: h.y - fw, w: h.w + 2 * fw, h: h.h + 2 * fw}).map(toP));
+  for (let a = bb.y0 + fw; a < bb.y1 - fw - 3; a += cover) {
+    const at = [a].concat(flatYs.filter(y => y > a + 1 && y < a + bp.w - 1).sort((p, q) => p - q), [a + bp.w]), parts = [];
+    for (let i = 0; i + 1 < at.length; i++) {
+      const y0 = at[i], y1 = at[i + 1]; if (y1 - y0 < 3) continue;
+      const cut = y => fw ? erodedCut(P, true, y, fw) : cutAt(P, true, y), m = cut((y0 + y1) / 2);
+      const all = m.concat(...(field ? [cutAt(field, true, y0 + 1), cutAt(field, true, y1 - 1)] : [cut(y0 + 1), cut(y1 - 1)]));
+      if (all.length) parts.push({a: y0, b: y1, segs: m, all: all});
+    }
+    if (parts.length) rows.push({c: a + cover / 2, a: parts[0].a, b: parts[parts.length - 1].b, parts: parts, segs: joinSegs(parts.map(p => p.all).flat())});
   }
   // breaker boards: a board laid across the run, measured from the start edge of the deck along the boards
   const bw = cover - gap, brkAuto = !Array.isArray(d.breaks), every = +R.breakEvery || 5400;
   let brk = brkAuto ? autoBreaks(bb.w, every, cover, fw, byLm ? 0 : (bp.len || 0) * 1000) : d.breaks.map(Number);
   brk = brk.filter(p => p >= 300 && p <= bb.w - bw - 300).sort((a, b) => a - b);
-  const breakers = brk.map(p => { const x = bb.x0 + p, c = x + bw / 2; return {p: p, x: x, c: c, segs: fw ? erodedCut(P, false, c, fw) : cutAt(P, false, c)}; }).filter(b => b.segs.length);
+  const breakers = brk.map(p => { const x = bb.x0 + p, c = x + bw / 2; return {p: p, x: x, c: c, segs: field ? joinSegs(cutAt(field, false, x + 1).concat(cutAt(field, false, c), cutAt(field, false, x + bw - 1))) : fw ? erodedCut(P, false, c, fw) : cutAt(P, false, c)}; }).filter(b => b.segs.length);
   if (breakers.length) rows.forEach(r => {
     let segs = r.segs;
     breakers.forEach(b => { segs = segs.flatMap(s => s[1] <= b.x - gap || s[0] >= b.x + bw + gap ? [s] : [[s[0], b.x - gap], [b.x + bw + gap, s[1]]].filter(q => q[1] - q[0] > 20)); });
@@ -263,6 +319,7 @@ function dzCalc(d){
   });
   const runs = []; rows.forEach(r => r.segs.forEach(s => runs.push(s[1] - s[0])));
   const longest = runs.length ? Math.max(...runs) : 0;
+  if (d.kind !== 'resto') BF.issues.forEach(x => warn.push(x.text));
   if (!byLm && bp.len && longest > bp.len * 1000 + 1) warn.push('The longest board run is ' + (longest / 1000).toFixed(2) + 'm but the boards are ' + bp.len + 'm. Add a breaker board, or slide the one you have.');
   // joists run across the boards
   const jSize = d.joist || R.joistSize, bSize = d.bearer || R.bearerSize;
@@ -473,14 +530,14 @@ function dzCalc(d){
   // drawing geometry back in real space
   const back = (a, b) => swap ? [b, a] : [a, b];
   const seg = (horizW, c, s) => horizW ? back(s[0], c).concat(back(s[1], c)) : back(c, s[0]).concat(back(c, s[1]));
-  return {area: area, perim: perim, exposedLen: exposedLen, holes: HO, holeArea: holeArea, holePerim: holePerim, bp: bp, cover: cover, gap: gap, rows: rows, runs: runs, jSize: jSize, bSize: bSize, jGap: jGap, spanUsed: span,
+  return {area: area, perim: perim, exposedLen: exposedLen, holes: HO, holeArea: holeArea, holePerim: holePerim, bp: bp, cover: cover, gap: gap, fit: BF, rows: rows, runs: runs, jSize: jSize, bSize: bSize, jGap: jGap, spanUsed: span,
     clear: clear, stirrup: stirrup, warn: warn, lines: L, labour: LB, matInc: matInc, matEx: matEx, matSell: matSell, labEx: labEx, subEx: subEx, total: total,
     boardLm: boardLm, resto: restoInfo, footCount: foot.length, bearerCount: bearers.filter(b => !b.wall).length, wallCount: bearers.filter(b => b.wall).length, mungos: mungos,
     bLines: bearers.map((b, i, all) => ({p: b.c - bb.y0, wall: !!b.wall, n: all.slice(0, i + 1).filter(x => !x.wall).length})), deckDepth: bb.h, span: span[1], maxOver: maxOver, bAuto: !Array.isArray(d.bearerPos), spanIssues: spanIssues, joistCount: joists.filter(j => !j.brk).length,
     balM: balM, bal: BR,     cuts: cuts, bLabel: bLabel, ply: ply, fRows: fRows, runLen: bb.w, longest: longest, brkAuto: brkAuto, breaks: breakers.map(b => b.p), boardW: bw, every: every,
     draw: {
       rows: (jcsAll => { const J = boardJoins(rows, jcsAll, jGap, byLm, (bp.len || 5.4) * 1000, (d.id || 'deck') + d.dir);
-        return rows.map((r, i) => ({c: r.c, segs: r.segs, joins: J[i]})); })([...new Set([bb.x0, bb.x1].concat(joists.filter(j => !j.brk).map(j => j.c)).map(c => Math.round(c)))].sort((a, b) => a - b)),
+        return rows.map((r, i) => ({c: r.c, a: r.a, b: r.b, parts: r.parts.map(p => ({a: p.a, b: p.b, segs: andSegs(p.segs, r.segs)})), segs: r.segs, joins: J[i]})); })([...new Set([bb.x0, bb.x1].concat(joists.filter(j => !j.brk).map(j => j.c)).map(c => Math.round(c)))].sort((a, b) => a - b)),
       swap: swap, back: back, x0: bb.x0, y0: bb.y0, randomLen: byLm, timber: !!bp.timber,
       breakers: breakers.map(b => ({x: b.x, p: b.p, segs: b.segs})),
       joists: joists.map(j => j.segs.map(s => seg(false, j.c, s))).flat(), brkJoists: joists.filter(j => j.brk).map(j => j.segs.map(s => seg(false, j.c, s))).flat(),
